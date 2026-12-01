@@ -17,7 +17,7 @@ Defaults: 1,000 ft AFE, within 2 NM of each runway end and 5 NM of the airport r
 |---|---|
 | YES | The source itself shows terrain above the floor inside the circle |
 | Verify | Within 100 ft of the floor, right at the circle's edge, or the sources disagree |
-| Incomplete | Elevation or a runway end is missing |
+| Incomplete | Elevation or a runway end is missing, and the end has not been excluded |
 | No | None of these |
 
 ## Sources

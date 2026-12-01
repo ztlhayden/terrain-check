@@ -8,9 +8,8 @@ function plannedSource(ap) {
 }
 
 // Returns:
-//   grid    elevations to check against
+//   grid    elevations to check against; NaN where the source has no data
 //   second  the cross-check grid, or null
-//   raw     the main source alone, where grid has gaps filled from the second source, or null
 //   name, secondName, text, notes  how to describe it
 // prog(fraction, text) reports progress.
 async function loadTerrain(ap, prog) {
@@ -32,7 +31,6 @@ async function loadTerrain(ap, prog) {
     return {
       grid: { ...base, E },
       second,
-      raw: null,
       name: "Your terrain file",
       secondName,
       text: `your files: ${used.join(", ") || "none cover this airport"}; highest point per grid cell, ${how}. ${second ? "Cross-checked with AWS Terrain Tiles." : "Not cross-checked: no connection to a second source."}`,
@@ -41,25 +39,14 @@ async function loadTerrain(ap, prog) {
   }
 
   if (ap.us) {
-    // Any pixel USGS lacks (a failed request, or past the border) falls back to the tiles.
-    const usgs = await usgsGrid(base, part(0.3, 1)),
-      E = usgs.slice();
-    let filled = 0;
+    // Anything USGS lacks stays missing, which makes a circle Incomplete. Over the sea USGS gives exactly 0
+    // where it has no data, so a 0 only counts when the second source has a value there to compare with.
+    const E = await usgsGrid(base, part(0.3, 1));
     for (let i = 0; i < E.length; i++)
-      if (!(Math.abs(E[i]) < 21000)) {
-        usgs[i] = NaN;
-        E[i] = tiles.E[i];
-        filled++;
-      }
-    filled /= E.length;
-    if (filled > 0.001)
-      notes.push(
-        `USGS had no data for ${filled < 0.01 ? "under 1" : Math.round(filled * 100)}% of the area, so AWS Terrain Tiles were used there. Check again to retry.`,
-      );
+      if (!(Math.abs(E[i]) < 21000) || (E[i] === 0 && Number.isNaN(tiles.E[i]))) E[i] = NaN;
     return {
       grid: { ...base, E },
       second,
-      raw: { ...base, E: usgs },
       name: "USGS 3DEP",
       secondName,
       text: `USGS 3DEP bare-earth elevation (live service), ${how}. ${second ? "Cross-checked with AWS Terrain Tiles." : "Not cross-checked: the second source could not be reached."}`,
@@ -73,7 +60,6 @@ async function loadTerrain(ap, prog) {
   return {
     grid: tiles,
     second: null,
-    raw: null,
     name: "AWS Terrain Tiles",
     secondName: null,
     text: `AWS Terrain Tiles (SRTM and national models), ${how}. Not cross-checked.`,

@@ -180,7 +180,6 @@ function card(ap, cfg) {
       for (const [i, p] of ap.pts.entries()) {
         p.res = scan(t.grid, p);
         if (t.second) p.res.cross = scan(t.second, p);
-        if (t.raw) p.res.main = scan(t.raw, p).elev ?? -Infinity;
         Object.assign(p, verdict(p.res, limit, t));
         prog(0.85 + (0.07 * (i + 1)) / ap.pts.length, "Checking circles");
         await frame();

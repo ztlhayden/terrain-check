@@ -39,7 +39,7 @@ function showSources() {
   $("faa").innerHTML =
     `${esc(s.t)} ${faa ? `<span class="mute">${fmt(faa.count)} airports, ${esc(faa.how)}.</span>` : ""} ${faaNote ? `<span class="mute">${esc(faaNote)}</span>` : ""} <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/" target="_blank" rel="noopener" class="mute">FAA page</a>`;
   $("own").innerHTML = own
-    ? `Your airports: <b>${esc(own.list.join(" "))}</b> (${esc(own.file)})${own.orphans.length ? `<br><span class="err">Runway ends with no matching runway: ${esc(own.orphans.slice(0, 5).join(", "))}</span>` : ""}`
+    ? `Your airports: <b>${esc(own.list.join(" "))}</b> (${esc(own.file)})${own.orphans.length ? `<br><span class="err">Runway ends for airports not in APT_BASE:${esc(own.orphans.slice(0, 5).join(", "))}</span>` : ""}`
     : "No airports of your own loaded.";
   $("ownAll").hidden = $("ownDel").hidden = !own;
 }

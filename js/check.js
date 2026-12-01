@@ -53,26 +53,18 @@ function verdict(r, limit, t) {
         ? `${fmt(Math.max(1, v - limit))} ft above the floor`
         : `${fmt(limit - v)} ft below the floor`,
     near = limit - MARGIN;
-  const main = r.main ?? r.elev; // what the named source itself shows, without anything filled in from the second source
-  if (main > limit)
-    return {
-      v: "YES",
-      why: [`${t.name} shows ${fmt(main)} ft, ${diff(main)}${main === r.elev ? `, at ${where(r)}` : ""}.`],
-    };
+  if (r.elev > limit)
+    return { v: "YES", why: [`${t.name} shows ${fmt(r.elev)} ft, ${diff(r.elev)}, at ${where(r)}.`] };
   if (r.missing || r.elev === undefined)
     return {
       v: "INCOMPLETE",
       why: [
-        `${t.name}: no elevation data for ${r.elev === undefined ? "any" : Math.min(99, Math.max(1, Math.round((r.missing / r.total) * 100))) + "%"} of the circle.${r.cross?.elev > near ? ` ${t.secondName} (the second source) shows ${fmt(r.cross.elev)} ft, ${diff(r.cross.elev)}.` : ""}`,
+        `${t.name}: no elevation data for ${r.elev === undefined ? "any" : Math.min(99, Math.max(1, Math.round((r.missing / r.total) * 100))) + "%"} of the circle. Check again, or add a terrain file that covers it.${r.cross?.elev > near ? ` ${t.secondName} (the second source) shows ${fmt(r.cross.elev)} ft, ${diff(r.cross.elev)}.` : ""}`,
       ],
     };
-  if (main > near)
+  if (r.elev > near)
     why.push(
-      `The highest terrain in the circle is ${fmt(main)} ft at ${where(r)}: ${diff(main)}, inside the ${MARGIN} ft margin.`,
-    );
-  else if (r.elev > near)
-    why.push(
-      `${t.name} has no data for part of the circle. ${t.secondName} fills it in with ${fmt(r.elev)} ft at ${where(r)}, ${diff(r.elev)}.`,
+      `The highest terrain in the circle is ${fmt(r.elev)} ft at ${where(r)}: ${diff(r.elev)}, inside the ${MARGIN} ft margin.`,
     );
   if (r.edge > near && r.edge > r.elev)
     why.push(
@@ -82,7 +74,7 @@ function verdict(r, limit, t) {
   if (c?.elev > near) {
     const h = elevAt(g, c);
     why.push(
-      `${t.secondName} (the second source) shows ${fmt(c.elev)} ft, ${diff(c.elev)}, at ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} (${where(c)}). ${t.name} shows ${h > -30000 ? fmt(h) + " ft" : "nothing"} there. Look at that point in Google Earth.`,
+      `${t.secondName} (the second source) shows ${fmt(c.elev)} ft, ${diff(c.elev)}, at ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} (${where(c)}). ${t.name} shows ${h > -30000 ? fmt(h) + " ft" : "nothing"} there${h === 0 ? ", which can mean water or no data" : ""}. Look at that point in Google Earth.`,
     );
   } else if (c?.edge > near)
     why.push(

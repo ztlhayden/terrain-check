@@ -68,6 +68,8 @@ function place(r, latDec, latPre, lonDec, lonPre) {
   return a && b ? { lat: a.v, lon: b.v, res: Math.max(a.res, b.res) } : null;
 }
 const FILES = ["APT_BASE.csv", "APT_RWY.csv", "APT_RWY_END.csv"];
+// H entries are helipads, and zero-length entries ending in X (such as 00X) are not runways.
+const isRunway = (id, len) => !/^H/.test(id) && !(len === 0 && /X$/.test(id));
 async function readAirports(files) {
   const z = {},
     want = (n) => FILES.some((f) => f.toLowerCase() === n.toLowerCase());
@@ -117,23 +119,23 @@ async function readAirports(files) {
   );
   need(
     csv(z[FILES[1]], (r) => {
-      // Zero-length entries (such as 00X) are not runways; H entries are helipads.
       const s = site[key(r)];
-      if (s && !/^H/.test(r.RWY_ID) && num(r.RWY_LEN) !== 0)
-        s.rwy[r.RWY_ID] = { len: num(r.RWY_LEN), ends: [] };
+      if (s && isRunway(r.RWY_ID, num(r.RWY_LEN))) s.rwy[r.RWY_ID] = { len: num(r.RWY_LEN), ends: [] };
     }),
     ["ARPT_ID", "RWY_ID", "RWY_LEN"],
     FILES[1],
   );
-  const orphans = [];
+  const orphans = new Set();
   need(
     csv(z[FILES[2]], (r) => {
-      const s = site[key(r)],
-        w = s?.rwy[r.RWY_ID];
-      if (!w) {
-        if (s && !/^H|X$/.test(r.RWY_ID)) orphans.push(`${r.ARPT_ID} ${r.RWY_ID}`);
+      const s = site[key(r)];
+      if (!s) {
+        if (orphans.size < 20) orphans.add(r.ARPT_ID);
         return;
       }
+      if (!isRunway(r.RWY_ID, 0)) return;
+      // An end whose runway is not in the runway file still counts, with no length to check it against.
+      const w = (s.rwy[r.RWY_ID] ??= { len: NaN, ends: [] });
       // Excel drops the leading zero of 08.
       const id = /^\d$/.test(r.RWY_END_ID) ? "0" + r.RWY_END_ID : r.RWY_END_ID;
       const e = {
@@ -162,7 +164,7 @@ async function readAirports(files) {
   for (const s of all) if (s.id) by[s.id] = by[s.id] || s;
   for (const s of all) if (s.icao) by[s.icao] = s;
   if (!all.length) throw new Error("no airports found");
-  return { cycle, file: files.map((f) => f.name).join(", "), by, count: all.length, orphans };
+  return { cycle, file: files.map((f) => f.name).join(", "), by, count: all.length, orphans: [...orphans] };
 }
 
 function runwayChecks(id, a, b, lenFt, slackFt) {
