@@ -1,0 +1,40 @@
+name: Publish site
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "40 9 * * *" # daily, after a new NASR cycle takes effect at 0901Z
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the FAA airport file
+        run: |
+          mkdir _site
+          cp index.html terrain-check.html _site/
+          bash fetch-nasr.sh _site/data
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5
+      # GitHub turns off schedules in public repositories with no activity for 60 days.
+      - name: Keep the schedule on
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/enable"
