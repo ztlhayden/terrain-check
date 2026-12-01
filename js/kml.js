@@ -36,17 +36,20 @@ function kml({ ap, limit, cfg, info }) {
   const style = (id, fill, line) =>
     `<Style id="${id}"><LineStyle><color>${line}</color><width>3</width></LineStyle><PolyStyle><color>${fill}</color><outline>0</outline></PolyStyle></Style>`;
   const c = ap.pts[0],
+    lines = usedLines(ap),
+    out = excludedLabels(ap),
     about = [
       `Airport data: ${ap.source}`,
       `Field elevation: ${+ap.elev.toFixed(1)} ft (${ap.elevSrc || "source not given"})`,
       `Floor: ${cfg.afe} ft AFE = ${+limit.toFixed(1)} ft MSL`,
       `Circles: ${cfg.rr} NM from each runway end, ${cfg.ar} NM from the airport reference point`,
       `Built: ${new Date().toISOString().slice(0, 16)}Z`,
-      ...ap.checks.map((x) => "CHECK: " + x),
+      ...(out.length ? [`EXCLUDED BY THE USER: ${out.join(", ")}`] : []),
+      ...usedChecks(ap).map((x) => "CHECK: " + x),
       ...(info
         ? [
             `Terrain check: ${info.text}`,
-            ...ap.pts.map((p) => `${p.label}: ${WORD[p.v]}. ${p.why.join(" ")}`),
+            ...usedPts(ap).map((p) => `${p.label}: ${WORD[p.v]}. ${p.why.join(" ")}`),
             ...info.notes,
           ]
         : ["Terrain check: not run"]),
@@ -55,7 +58,7 @@ function kml({ ap, limit, cfg, info }) {
 <kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(ap.code)} floor, ${fmt(cfg.afe)} ft AFE</name><description>${esc(about)}</description>
 <LookAt><longitude>${c.lon}</longitude><latitude>${c.lat}</latitude><altitude>${alt}</altitude><heading>0</heading><tilt>55</tilt><range>30000</range><altitudeMode>absolute</altitudeMode></LookAt>
 ${style("apt", "66ffaa33", "ffffaa33")}${style("rwy", "6600c8ff", "ff00c8ff")}<Style id="pin"><IconStyle><scale>0.8</scale></IconStyle></Style><Style id="line"><LineStyle><color>ffffffff</color><width>5</width></LineStyle></Style>
-${ap.lines.length ? `<Folder><name>Runways</name>${ap.lines.map((l) => `<Placemark><name>RWY ${esc(l.id)}</name><styleUrl>#line</styleUrl><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${[l.a, l.b].map((p) => `${p.lon.toFixed(8)},${p.lat.toFixed(8)},0`).join(" ")}</coordinates></LineString></Placemark>`).join("")}</Folder>` : ""}
-${ap.pts.map(folder).join("\n")}
+${lines.length ? `<Folder><name>Runways</name>${lines.map((l) => `<Placemark><name>RWY ${esc(l.id)}</name><styleUrl>#line</styleUrl><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${[l.a, l.b].map((p) => `${p.lon.toFixed(8)},${p.lat.toFixed(8)},0`).join(" ")}</coordinates></LineString></Placemark>`).join("")}</Folder>` : ""}
+${usedPts(ap).map(folder).join("\n")}
 </Document></kml>`;
 }

@@ -1,71 +1,87 @@
-// The page: the airport form, Check all, the downloads and the summary.
+// The page: the airport form, the overview, Check all and the downloads.
 "use strict";
+
+let cards = [];
+let running = false; // Check all is working
+let stopped = false; // and has been asked to stop
 
 function settings() {
   const c = { afe: num($("afe").value), rr: num($("rr").value), ar: num($("ar").value) };
   if (!(c.afe > 0 && c.rr > 0 && c.ar > 0)) throw new Error("Height and radii must be positive numbers");
   return c;
 }
-let cards = [],
-  stopped = false,
-  running = false;
+const today = () => new Date().toISOString().slice(0, 10);
 
+// The terrain source changed, so results on show are out of date.
 function stale() {
   for (const c of cards) c.reset();
 }
+
+/* ---------- overview ---------- */
+
 function summary() {
   $("bulk").hidden = !cards.length;
   $("csvAll").disabled = !cards.some((c) => c.info);
   $("chkAll").disabled = running || !cards.some((c) => c.ok && !c.info && !c.busy);
-  $("sum").innerHTML =
-    cards.length < 2
-      ? ""
-      : `<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Airport</th><th>Name</th><th>Runway ends</th><th>Airport circle</th></tr></thead><tbody>${cards
-          .map((c) => {
-            const R = c.info && c.rules(),
-              s = (v) =>
-                R
-                  ? `<span class="v ${v}">${WORD[v]}</span>`
-                  : `<span class="mute">${c.busy ? "checking…" : c.ok ? "not checked" : "no elevation"}</span>`;
-            return `<tr><td><a href="#ap-${esc(c.ap.code)}"><b>${esc(c.ap.code)}</b></a></td><td>${esc(c.ap.name)}</td><td>${s(R?.[0])}</td><td>${s(R?.[1])}</td></tr>`;
-          })
-          .join("")}</tbody></table></div>`;
+  if (cards.length < 2) {
+    $("sum").innerHTML = "";
+    return;
+  }
+  const row = (c) => {
+    const r = c.info && rulesFor(c.ap),
+      out = excludedLabels(c.ap).length,
+      waiting = c.busy ? "checking…" : c.ok ? "not checked" : "no elevation",
+      cell = (v) => (r ? `<span class="v ${v}">${WORD[v]}</span>` : `<span class="mute">${waiting}</span>`);
+    return `<tr>
+      <td><a href="#ap-${esc(c.ap.code)}"><b>${esc(c.ap.code)}</b></a></td>
+      <td>${esc(c.ap.name)}</td>
+      <td>${cell(r?.runways)}${out && r?.runways !== "EXCLUDED" ? ` <span class="mute">${out} excluded</span>` : ""}</td>
+      <td>${cell(r?.airport)}</td>
+    </tr>`;
+  };
+  $("sum").innerHTML = `<div class="scroll above"><table>
+    <thead><tr><th>Airport</th><th>Name</th><th>Runway ends</th><th>Airport circle</th></tr></thead>
+    <tbody>${cards.map(row).join("")}</tbody>
+  </table></div>`;
 }
+
+/* ---------- airport form ---------- */
+
+function showAirport(code, cfg) {
+  const fromFaa = faa && Object.hasOwn(faa.by, code) ? faa.by[code] : null,
+    fromOwn = own && Object.hasOwn(own.by, code) ? own.by[code] : null;
+  // The FAA wins for US airports only.
+  if (fromOwn && fromFaa?.country !== "US") return card(build(code, fromOwn, true), cfg);
+  if (fromFaa) return card(build(code, fromFaa, false), cfg);
+  const files = [faa && "the FAA file", own && "your file"].filter(Boolean).join(" or ") || "any loaded file";
+  throw new Error(`${code}: not in ${files}`);
+}
+
 $("f").addEventListener("submit", (e) => {
   e.preventDefault();
   stopped = true;
   $("out").innerHTML = "";
   cards = [];
-  const errs = [];
-  const codes = [
-    ...new Set(
-      $("icao")
-        .value.toUpperCase()
-        .match(/[A-Z0-9]{3,}/g) || [],
-    ),
-  ];
-  try {
-    const cfg = settings();
-    if (!codes.length) errs.push("Enter an airport");
-    for (const c of codes)
+  const errors = [],
+    attempt = (fn) => {
       try {
-        const n = faa && Object.hasOwn(faa.by, c) ? faa.by[c] : null,
-          h = own && Object.hasOwn(own.by, c) ? own.by[c] : null;
-        if (h && !(n && n.country === "US"))
-          card(build(c, h, true), cfg); // the FAA wins for US airports only
-        else if (n) card(build(c, n, false), cfg);
-        else
-          errs.push(
-            `${c}: not in ${[faa && "the FAA file", own && "your file"].filter(Boolean).join(" or ") || "any loaded file"}`,
-          );
+        fn();
       } catch (x) {
-        errs.push(x.message);
+        errors.push(x.message);
       }
-  } catch (x) {
-    errs.push(x.message);
-  }
+    };
+  const codes = new Set(
+    $("icao")
+      .value.toUpperCase()
+      .match(/[A-Z0-9]{3,}/g) || [],
+  );
+  attempt(() => {
+    const cfg = settings();
+    if (!codes.size) throw new Error("Enter an airport");
+    for (const code of codes) attempt(() => showAirport(code, cfg));
+  });
   summary();
-  status(errs.join(" · "), errs.length);
+  status(errors.join(" · "), errors.length);
 });
 $("icao").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
@@ -73,43 +89,47 @@ $("icao").addEventListener("keydown", (e) => {
     $("f").requestSubmit();
   }
 });
-for (const i of ["afe", "rr", "ar"])
-  $(i).addEventListener("change", () => {
+for (const id of ["afe", "rr", "ar"])
+  $(id).addEventListener("change", () => {
     if (cards.length) $("f").requestSubmit();
   });
+
+/* ---------- check all ---------- */
+
 $("chkAll").onclick = async () => {
   if (running) return;
   const todo = cards.filter((c) => c.ok && !c.info && !c.busy),
-    bar = $("allP").firstElementChild,
-    txt = $("allP").lastElementChild;
+    bar = $("allP").querySelector("progress"),
+    label = $("allP").querySelector("span");
   running = true;
   stopped = false;
   $("allP").hidden = $("stop").hidden = false;
   summary();
-  let n = 0,
+  let done = 0,
     failed = 0;
   for (const c of todo) {
     if (stopped) break;
-    const show = (f) => {
-      bar.value = ((n + f) / todo.length) * 100;
-      txt.textContent = `${Math.round(bar.value)}% ${c.ap.code}, ${n + 1} of ${todo.length}`;
+    c.onprog = (f) => {
+      bar.value = ((done + f) / todo.length) * 100;
+      label.textContent = `${Math.round(bar.value)}% ${c.ap.code}, ${done + 1} of ${todo.length}`;
     };
-    show(0);
-    c.onprog = show;
+    c.onprog(0);
     await c.check();
     c.onprog = null;
-    n++;
+    done++;
     if (!c.info) failed++;
   }
   running = false;
   $("allP").hidden = $("stop").hidden = true;
-  if (cards.includes(todo[0]))
+  if (cards.includes(todo[0])) {
+    const retry = failed ? " Some failed: use Check all to retry." : "";
     status(
       stopped
-        ? `Stopped after ${n} of ${todo.length}.`
-        : `Checked ${n - failed} of ${todo.length}.${failed ? " Some failed: use Check all to retry." : ""}`,
+        ? `Stopped after ${done} of ${todo.length}.`
+        : `Checked ${done - failed} of ${todo.length}.${retry}`,
       failed,
     );
+  }
   summary();
 };
 $("stop").onclick = () => {
@@ -117,81 +137,81 @@ $("stop").onclick = () => {
   $("stop").hidden = true;
   status("Stopping after this airport…");
 };
+
+/* ---------- downloads ---------- */
+
 $("kmlAll").onclick = async () => {
-  const l = cards.filter((c) => c.ok);
-  if (l.length)
+  const ready = cards.filter((c) => c.ok);
+  if (ready.length)
     save(
-      `terrain_floors_${new Date().toISOString().slice(0, 10)}.zip`,
-      await zip(Object.fromEntries(l.map((c) => [kmlName(c), kml(c)]))),
+      `terrain_floors_${today()}.zip`,
+      await zip(Object.fromEntries(ready.map((c) => [kmlName(c), kml(c)]))),
     );
 };
-$("csvAll").onclick = () => {
-  const q = (v) =>
-      `"${String(v ?? "")
-        .replace(/"/g, '""')
-        .replace(/^([=+@])/, "'$1")}"`,
-    rows = [
-      [
-        "Airport",
-        "Name",
-        "Circle",
-        "Radius NM",
-        "Latitude",
-        "Longitude",
-        "Position source",
-        "Field elevation ft",
-        "Floor ft MSL",
-        "Highest ft MSL",
-        "Distance NM",
-        "Bearing true",
-        "Result",
-        "Why",
-        "Airport data",
-        "Terrain",
-        "Notes",
-      ],
+
+// One row for each circle that was checked and is not excluded.
+function resultRows() {
+  const rows = [];
+  for (const c of cards.filter((c) => c.info)) {
+    const { ap, info, limit } = c,
+      out = excludedLabels(ap);
+    const notes = [
+      ...(out.length ? [`Excluded by the user: ${out.join(", ")}.`] : []),
+      ...usedChecks(ap),
+      ...info.notes,
     ];
-  for (const c of cards)
-    if (c.info)
-      for (const p of c.ap.pts) {
-        const r = p.res,
-          h = r.elev !== undefined;
-        rows.push([
-          c.ap.code,
-          c.ap.name,
-          p.label,
-          p.r,
-          p.lat.toFixed(7),
-          p.lon.toFixed(7),
-          p.src,
-          c.ap.elev,
-          +c.limit.toFixed(1),
-          h ? Math.round(r.elev) : "",
-          h ? r.dist.toFixed(2) : "",
-          h ? Math.round(r.brg) : "",
-          WORD[p.v],
-          p.why.join(" "),
-          c.ap.source,
-          c.info.text,
-          [...c.ap.checks, ...c.info.notes].join(" "),
-        ]);
-      }
+    for (const p of usedPts(ap)) {
+      const r = p.res,
+        has = r.elev !== undefined;
+      rows.push({
+        Airport: ap.code,
+        Name: ap.name,
+        Circle: p.label,
+        "Radius NM": p.r,
+        Latitude: p.lat.toFixed(7),
+        Longitude: p.lon.toFixed(7),
+        "Position source": p.src,
+        "Field elevation ft": ap.elev,
+        "Floor ft MSL": +limit.toFixed(1),
+        "Highest ft MSL": has ? Math.round(r.elev) : "",
+        "Distance NM": has ? r.dist.toFixed(2) : "",
+        "Bearing true": has ? Math.round(r.brg) : "",
+        Result: WORD[p.v],
+        Why: p.why.join(" "),
+        "Airport data": ap.source,
+        Terrain: info.text,
+        Notes: notes.join(" "),
+      });
+    }
+  }
+  return rows;
+}
+$("csvAll").onclick = () => {
+  const rows = resultRows();
+  if (!rows.length) return;
+  // A leading = + or @ would be run as a formula by a spreadsheet.
+  const quote = (v) => {
+    const s = String(v ?? "").replace(/"/g, '""');
+    return `"${/^[=+@]/.test(s) ? "'" : ""}${s}"`;
+  };
+  const lines = [Object.keys(rows[0]), ...rows.map(Object.values)].map((r) => r.map(quote).join(","));
+  const byteOrderMark = String.fromCharCode(0xfeff); // tells Excel the file is UTF-8
   save(
-    `terrain_results_${new Date().toISOString().slice(0, 10)}.csv`,
-    new Blob(["﻿" + rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }),
+    `terrain_results_${today()}.csv`,
+    new Blob([byteOrderMark + lines.join("\r\n")], { type: "text/csv" }),
   );
 };
+
+/* ---------- pop-ups and start ---------- */
+
+$("hA").onclick = () => $("dA").showModal();
+$("hT").onclick = () => $("dT").showModal();
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+
 showSources();
-Promise.all([store("faa"), store("own")]).then(([a, b]) => {
-  if (a && !faa) faa = a;
-  if (b && !own) own = b;
+Promise.all([store("faa"), store("own")]).then(([savedFaa, savedOwn]) => {
+  if (savedFaa && !faa) faa = savedFaa;
+  if (savedOwn && !own) own = savedOwn;
   showSources();
   autoFAA();
 });
-
-for (const [b, d] of [
-  ["hA", "dA"],
-  ["hT", "dT"],
-])
-  $(b).onclick = () => $(d).showModal();
-document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));

@@ -1,6 +1,8 @@
 // Scanning a circle for its highest terrain, and deciding the result and the reason for it.
 "use strict";
 
+// The highest point of grid g inside circle c (elev, and where it is), the highest including one extra
+// pixel round the edge (edge), and how many of the circle's pixels have no elevation.
 function scan(g, c) {
   const R = c.r * NM,
     [ax, ay, bx, by] = box(c, R + 100, g.S);
@@ -41,8 +43,11 @@ const elevAt = (g, q) => {
     y = Math.floor(py(q.lat, g.S)) - g.oy;
   return x < 0 || y < 0 || x >= g.W || y >= g.H ? NaN : g.E[y * g.W + x];
 };
-function verdict(r, limit, t, g) {
+
+// r is a scan, limit is the floor in ft MSL, t is the terrain it was scanned against (see loadTerrain).
+function verdict(r, limit, t) {
   const why = [],
+    g = t.grid,
     diff = (v) =>
       v > limit
         ? `${fmt(Math.max(1, v - limit))} ft above the floor`
@@ -58,7 +63,7 @@ function verdict(r, limit, t, g) {
     return {
       v: "INCOMPLETE",
       why: [
-        `${t.name}: no elevation data for ${r.elev === undefined ? "any" : Math.min(99, Math.max(1, Math.round((r.missing / r.total) * 100))) + "%"} of the circle.${r.cross?.elev > near ? ` ${t.second} (the second source) shows ${fmt(r.cross.elev)} ft, ${diff(r.cross.elev)}.` : ""}`,
+        `${t.name}: no elevation data for ${r.elev === undefined ? "any" : Math.min(99, Math.max(1, Math.round((r.missing / r.total) * 100))) + "%"} of the circle.${r.cross?.elev > near ? ` ${t.secondName} (the second source) shows ${fmt(r.cross.elev)} ft, ${diff(r.cross.elev)}.` : ""}`,
       ],
     };
   if (main > near)
@@ -67,7 +72,7 @@ function verdict(r, limit, t, g) {
     );
   else if (r.elev > near)
     why.push(
-      `${t.name} has no data for part of the circle. ${t.second} fills it in with ${fmt(r.elev)} ft at ${where(r)}, ${diff(r.elev)}.`,
+      `${t.name} has no data for part of the circle. ${t.secondName} fills it in with ${fmt(r.elev)} ft at ${where(r)}, ${diff(r.elev)}.`,
     );
   if (r.edge > near && r.edge > r.elev)
     why.push(
@@ -77,14 +82,25 @@ function verdict(r, limit, t, g) {
   if (c?.elev > near) {
     const h = elevAt(g, c);
     why.push(
-      `${t.second} (the second source) shows ${fmt(c.elev)} ft, ${diff(c.elev)}, at ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} (${where(c)}). ${t.name} shows ${h > -30000 ? fmt(h) + " ft" : "nothing"} there. Look at that point in Google Earth.`,
+      `${t.secondName} (the second source) shows ${fmt(c.elev)} ft, ${diff(c.elev)}, at ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} (${where(c)}). ${t.name} shows ${h > -30000 ? fmt(h) + " ft" : "nothing"} there. Look at that point in Google Earth.`,
     );
   } else if (c?.edge > near)
     why.push(
-      `${t.second} (the second source) shows ${fmt(c.edge)} ft right at the circle's edge, ${diff(c.edge)}.`,
+      `${t.secondName} (the second source) shows ${fmt(c.edge)} ft right at the circle's edge, ${diff(c.edge)}.`,
     );
   if (why.length) return { v: "CLOSE", why };
-  return { v: "NO", why: [`The highest terrain is ${fmt(main)} ft at ${where(r)}, ${diff(main)}.`] };
+  return { v: "NO", why: [`The highest terrain is ${fmt(r.elev)} ft at ${where(r)}, ${diff(r.elev)}.`] };
 }
-const WORD = { YES: "YES", CLOSE: "Verify", NO: "No", INCOMPLETE: "Incomplete" };
+const WORD = { YES: "YES", CLOSE: "Verify", NO: "No", INCOMPLETE: "Incomplete", EXCLUDED: "Excluded" };
 const worst = (l) => ["YES", "INCOMPLETE", "CLOSE", "NO"].find((v) => l.includes(v)) || "INCOMPLETE";
+
+// The answers to the two rules, from the circles that are not excluded.
+function rulesFor(ap) {
+  const of = (kind) =>
+    usedPts(ap)
+      .filter((p) => p.kind === kind)
+      .map((p) => p.v);
+  const ends = [...of("rwy"), ...usedMissing(ap).map(() => "INCOMPLETE")];
+  if (ap.noRunways) ends.push("INCOMPLETE");
+  return { runways: ends.length ? worst(ends) : "EXCLUDED", airport: worst(of("apt")) };
+}

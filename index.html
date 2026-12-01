@@ -95,16 +95,19 @@
       <div id="out"></div>
 
       <p class="mute above">
-        Terrain only: towers, buildings and other obstacles are not considered. Circles are centred on the runway
-        end (not the displaced threshold) and the airport reference point. Not an FAA product.
+        Terrain only: towers, buildings and other obstacles are not considered. Circles are centred on the
+        runway end (not the displaced threshold) and the airport reference point. Not an FAA product.
       </p>
+      <footer>
+        <a href="https://github.com/ztlhayden" target="_blank" rel="noopener">github.com/ztlhayden</a>
+      </footer>
     </main>
 
     <dialog id="dA">
       <h2>Airport file format</h2>
       <p>
-        US airports come from the FAA's NASR file, fetched for each 28-day cycle. For other airports, load three
-        CSV files with the same names and columns as the FAA's: <code>APT_BASE.csv</code>,
+        US airports come from the FAA's NASR file, fetched for each 28-day cycle. For other airports, load
+        three CSV files with the same names and columns as the FAA's: <code>APT_BASE.csv</code>,
         <code>APT_RWY.csv</code> and <code>APT_RWY_END.csv</code>, on their own or in a zip. Extra columns are
         ignored, and column order does not matter.
       </p>
@@ -136,7 +139,8 @@
               <td></td>
               <td><code>LAT_DECIMAL, LONG_DECIMAL</code></td>
               <td>
-                Airport reference point in decimal degrees, south and west negative. Or leave them empty and fill
+                Airport reference point in decimal degrees, south and west negative. Or leave them empty and
+                fill
                 <code>LAT_DEG, LAT_MIN, LAT_SEC, LAT_HEMIS</code> and the <code>LONG_</code> ones. Minutes may
                 have decimals.
               </td>
@@ -177,8 +181,8 @@
               <td></td>
               <td><code>LAT_DISPLACED_THR_DECIMAL, LONG_DISPLACED_THR_DECIMAL, DISPLACED_THR_LEN</code></td>
               <td>
-                If your source only gives the landing threshold, leave the runway end empty and fill these. The
-                page works back to the runway end. Length in <b>feet</b>.
+                If your source only gives the landing threshold, leave the runway end empty and fill these.
+                The page works back to the runway end. Length in <b>feet</b>.
               </td>
             </tr>
             <tr>
@@ -190,8 +194,9 @@
         </table>
       </div>
       <p class="mute above">
-        A position printed to 0.1 minute is only good to about ±300 ft. FAA data is used for US airports even if
-        your file lists them; your file is used everywhere else. Files stay in this browser and are not uploaded.
+        A position printed to 0.1 minute is only good to about ±300 ft. FAA data is used for US airports even
+        if your file lists them; your file is used everywhere else. Files stay in this browser and are not
+        uploaded.
       </p>
       <button type="button" class="primary" data-close>Close</button>
     </dialog>
@@ -200,28 +205,29 @@
       <h2>Terrain sources</h2>
       <h3>Automatic, US</h3>
       <p>
-        The live USGS 3DEP bare-earth elevation service, read on a grid of about 15 m and cross-checked against
-        AWS Terrain Tiles. USGS publishes 0.53 m RMSE for the service and says accuracy varies by area.
+        The live USGS 3DEP bare-earth elevation service, read on a grid of about 15 m and cross-checked
+        against AWS Terrain Tiles. USGS publishes 0.53 m RMSE for the service and says accuracy varies by
+        area.
       </p>
       <h3>Automatic, elsewhere</h3>
       <p>
-        AWS Terrain Tiles, a public mix of SRTM and national models. It can be coarse, so treat it as a screening
-        aid.
+        AWS Terrain Tiles, a public mix of SRTM and national models. It can be coarse, so treat it as a
+        screening aid.
       </p>
       <h3>My terrain files</h3>
       <p>
         GeoTIFF (latitude/longitude, UTM on WGS84, NAD83 or ETRS89, or Web Mercator; uncompressed, LZW or
-        deflate), SRTM <code>.hgt</code> and DTED <code>.dt0 .dt1 .dt2</code>. Every point in the file is used and
-        the highest one in each grid cell is kept, so peaks are not averaged away. Anywhere in a circle your files
-        do not cover makes the result Incomplete. AWS Terrain Tiles are the cross-check when there is a
-        connection. Heights must be above mean sea level. Files are read in this browser and not uploaded, and
-        have to be added again after the page is closed.
+        deflate), SRTM <code>.hgt</code> and DTED <code>.dt0 .dt1 .dt2</code>. Every point in the file is used
+        and the highest one in each grid cell is kept, so peaks are not averaged away. Anywhere in a circle
+        your files do not cover makes the result Incomplete. AWS Terrain Tiles are the cross-check when there
+        is a connection. Heights must be above mean sea level. Files are read in this browser and not
+        uploaded, and have to be added again after the page is closed.
       </p>
       <h3>Results</h3>
       <p>
-        <b>YES</b>: the source itself shows terrain above the floor inside the circle. <b>Verify</b>: too close to
-        call, or the sources disagree; the panel says which. <b>Incomplete</b>: elevation or a runway end is
-        missing. <b>No</b>: none of these.
+        <b>YES</b>: the source itself shows terrain above the floor inside the circle. <b>Verify</b>: too
+        close to call, or the sources disagree; the panel says which. <b>Incomplete</b>: elevation or a runway
+        end is missing. <b>No</b>: none of these.
       </p>
       <button type="button" class="primary" data-close>Close</button>
     </dialog>
@@ -234,7 +240,9 @@
     <script src="js/terrain-online.js"></script>
     <script src="js/terrain-files.js"></script>
     <script src="js/terrain-source.js"></script>
+    <script src="js/terrain.js"></script>
     <script src="js/check.js"></script>
+    <script src="js/map.js"></script>
     <script src="js/kml.js"></script>
     <script src="js/card.js"></script>
     <script src="js/app.js"></script>

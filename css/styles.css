@@ -108,7 +108,8 @@ input[type="file"] {
   max-width: 330px;
   font-size: 13px;
 }
-input[type="radio"] {
+input[type="radio"],
+input[type="checkbox"] {
   width: auto;
 }
 select {
@@ -182,6 +183,7 @@ td {
 .NO {
   --c: var(--no);
 }
+.EXCLUDED,
 .INCOMPLETE {
   --c: var(--inc);
 }
@@ -253,6 +255,27 @@ code {
   font:
     13px Consolas,
     monospace;
+}
+/* An excluded runway end. */
+tr.out td {
+  color: var(--mute);
+}
+tr.out b {
+  text-decoration: line-through;
+}
+.name {
+  font-weight: 400;
+}
+.row.top {
+  align-items: flex-start;
+}
+footer {
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--mute);
+}
+footer a {
+  color: inherit;
 }
 .tight {
   margin: 0;

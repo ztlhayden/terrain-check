@@ -182,6 +182,25 @@ function runwayChecks(id, a, b, lenFt, slackFt) {
   }
   return r;
 }
+// A runway end is excluded by its key. Kept while the page is open, so changing a radius does not lose it,
+// but not between visits, so an old exclusion never applies unseen.
+const exclusions = new Map();
+
+// What is left once the excluded runway ends are taken out.
+const isOut = (ap, p) => ap.excluded.has(p.key);
+const usedPts = (ap) => ap.pts.filter((p) => !isOut(ap, p));
+const usedMissing = (ap) => ap.missing.filter((p) => !isOut(ap, p));
+// A runway line, or a check on a runway, goes only when every end it belongs to is excluded.
+const inUse = (ap, keys) => !keys || keys.some((k) => !ap.excluded.has(k));
+const usedLines = (ap) => ap.lines.filter((l) => inUse(ap, l.keys));
+const usedChecks = (ap) => ap.checks.filter((c) => inUse(ap, c.keys)).map((c) => c.text);
+const excludedLabels = (ap) => [...ap.pts, ...ap.missing].filter((p) => isOut(ap, p)).map((p) => p.label);
+
+// The circles, runway lines and data checks for one airport.
+//   pts      the airport and each runway end that has a position
+//   missing  runway ends without one
+//   lines    runways with both positions
+//   checks   {text, keys}: keys are the runway ends a check is about, if any
 function build(code, s, mine) {
   const ap = {
     code,
@@ -189,12 +208,13 @@ function build(code, s, mine) {
     us: s.country === "US",
     mine,
     elev: s.elev,
-    checks: [],
-    pts: [],
-    lines: [],
-    gap: false,
     elevSrc: s.esrc,
+    pts: [],
+    missing: [],
+    lines: [],
+    checks: [],
   };
+  const check = (text, keys) => ap.checks.push({ text, keys });
   ap.source = mine
     ? `Your airport file ${own.file}${s.rev ? `, revision ${s.rev}` : ""}`
     : `FAA NASR, cycle ${faa.cycle}`;
@@ -202,20 +222,37 @@ function build(code, s, mine) {
   ap.pts.push({ label: "Airport", kind: "apt", lat: s.pos.lat, lon: s.pos.lon, src: s.psrc });
   if (!mine) {
     const st = faaState();
-    if (st.cls) ap.checks.push(st.t);
+    if (st.cls) check(st.t);
   }
-  if (s.status !== "O") ap.checks.push("The file lists this airport as closed.");
+  if (s.status !== "O") check("The file lists this airport as closed.");
   if (!mine && !ap.us)
-    ap.checks.push(
+    check(
       `This airport is in country ${s.country}. The FAA is not its data authority: consider loading it in your own airport file.`,
     );
-  let res = s.pos.res;
+  const exKey = `${code}|${mine ? "own" : "faa"}`;
+  if (!exclusions.has(exKey)) exclusions.set(exKey, new Set());
+  ap.excluded = exclusions.get(exKey);
+
+  const coarse = (label, res, keys) => {
+    const off = (res / 2) * 111320 * FT;
+    if (mine && off > 100)
+      check(
+        `${label}: the position is only given to about ±${fmt(off)} ft (${(off / 6076.1).toFixed(2)} NM). Treat terrain near the circle's edge as inside it.`,
+        keys,
+      );
+  };
+  coarse("Airport", s.pos.res);
   for (const [rid, w] of Object.entries(s.rwy)) {
-    const ids = w.ends.map((e) => e.id).join("/") || rid,
-      at = (e) => e.pos || e.thr;
-    const done = w.ends.map((e, i) => {
+    // A runway with no rows in the runway end file still has its two ends, named in its own id.
+    const ends = [...w.ends];
+    for (const id of rid.split("/"))
+      if (ends.length < 2 && !ends.some((e) => e.id === id)) ends.push({ id, src: "" });
+    const ids = ends.map((e) => e.id).join("/"),
+      at = (e) => e.pos || e.thr,
+      key = (e) => `${rid}|${e.id}`;
+    const done = ends.map((e, i) => {
       if (e.pos) return { ...e.pos, id: e.id, src: e.src };
-      const o = w.ends.length === 2 && at(w.ends[1 - i]);
+      const o = ends.length === 2 && at(ends[1 - i]);
       return e.thr && o
         ? {
             ...move(e.thr, e.thr.len / FT, between(o, e.thr).brg),
@@ -225,38 +262,33 @@ function build(code, s, mine) {
           }
         : null;
     });
-    if (done.length !== 2 || done.includes(null)) {
-      ap.gap = true;
-      ap.checks.push(`Runway ${ids}: the position of an end is missing, so that circle is not drawn.`);
+    done.forEach((e, i) => {
+      const label = "RWY " + ends[i].id,
+        k = key(ends[i]);
+      if (e) {
+        ap.pts.push({ label, key: k, kind: "rwy", lat: e.lat, lon: e.lon, src: e.src });
+        coarse(label, e.res, [k]);
+      } else {
+        ap.missing.push({ label, key: k });
+        check(`${label}: the position is missing, so its circle is not drawn.`, [k]);
+      }
+    });
+    const [a, b] = done;
+    if (a && b) {
+      const keys = ends.map(key);
+      ap.lines.push({ id: ids, a, b, keys });
+      for (const t of runwayChecks(ids, a, b, w.len, ((a.res + b.res) / 2) * 111320 * FT)) check(t, keys);
     }
-    const good = done.filter(Boolean);
-    for (const e of good) {
-      ap.pts.push({ label: "RWY " + e.id, kind: "rwy", lat: e.lat, lon: e.lon, src: e.src });
-      res = Math.max(res, e.res);
-    }
-    if (good.length === 2) ap.lines.push({ id: ids, a: good[0], b: good[1] });
-    if (good.length === 2)
-      ap.checks.push(
-        ...runwayChecks(ids, good[0], good[1], w.len, ((good[0].res + good[1].res) / 2) * 111320 * FT),
-      );
   }
-  const off = (res / 2) * 111320 * FT;
-  if (mine && off > 100)
-    ap.checks.push(
-      `A position is only given to about ±${fmt(off)} ft (${(off / 6076.1).toFixed(2)} NM). Treat terrain near a circle's edge as inside it.`,
-    );
   if (mine && (!s.psrc || !s.esrc))
-    ap.checks.push("Your file does not give a source for the airport position or the field elevation.");
-  if (!Number.isFinite(ap.elev)) ap.checks.push("The field elevation is missing.");
-  else if (ap.elev < -1500 || ap.elev > 16000)
-    ap.checks.push(`Field elevation ${fmt(ap.elev)} ft is out of range.`);
+    check("Your file does not give a source for the airport position or the field elevation.");
+  if (!Number.isFinite(ap.elev)) check("The field elevation is missing.");
+  else if (ap.elev < -1500 || ap.elev > 16000) check(`Field elevation ${fmt(ap.elev)} ft is out of range.`);
   for (const p of ap.pts) {
     const d = between(ap.pts[0], p).m / NM;
-    if (d > 3) ap.checks.push(`${p.label} is ${d.toFixed(1)} NM from the airport reference point.`);
+    if (d > 3) check(`${p.label} is ${d.toFixed(1)} NM from the airport reference point.`, [p.key]);
   }
-  if (ap.pts.length < 2) {
-    ap.gap = true;
-    ap.checks.push("No runway ends.");
-  }
+  ap.noRunways = ap.pts.length < 2 && !ap.missing.length;
+  if (ap.noRunways) check("No runway ends.");
   return ap;
 }
