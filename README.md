@@ -1,16 +1,18 @@
 # terrain-check
 
-A single HTML page that builds "glass floor" KML files for Google Earth, to see whether terrain rises above a given height AFE near an airport. Nothing to install: download `terrain-check.html` and open it in a browser.
+Is there terrain above a given height AFE near a runway end or the airport? A single page that builds "glass floor" KML files for Google Earth and checks the terrain itself.
 
-Defaults: 1,000 ft AFE, within 2 NM of each runway end and 5 NM of the airport reference point.
+**Open it: https://ztlhayden.github.io/terrain-check/**
 
-## Use
+Nothing to install. `index.html` also works as a downloaded file. Defaults: 1,000 ft AFE, within 2 NM of each runway end and 5 NM of the airport reference point.
 
-1. **US airports:** each 28-day cycle, download the `APT_CSV` zip from the [FAA NASR subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) and load it on the page.
-2. **Other airports:** choose **Add airport** and enter the positions, field elevation, source and revision by hand. Export and import share entries between computers.
-3. Enter one or more ICAO codes, choose **Download KML**, and open it in Google Earth. Terrain showing through a disk is above the floor.
+## Sources
 
-**Check elevation** is optional and needs internet. It scans USGS 3DEP in the US, cross-checked with AWS Terrain Tiles. Elsewhere it uses only the tiles, which is a screening aid.
+- **US airports:** the FAA NASR airport file. A daily workflow copies the current 28-day cycle's zip, unchanged, next to the page with its SHA-256, because the FAA server does not let web pages read it.
+- **Other airports:** load your own CSV files in the FAA's layout. The page has a template and a column guide.
+- **Terrain:** USGS 3DEP in the US, cross-checked with AWS Terrain Tiles; the tiles alone elsewhere, as a screening aid. Or add your own GeoTIFF, SRTM `.hgt` or DTED files.
+
+Your own files are read in the browser and not uploaded.
 
 ## Limits
 
