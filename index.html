@@ -1,849 +1,242 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Airport Terrain Floor</title>
-<style>
-:root{--ink:#17212b;--mute:#5b6875;--line:#d5dce2;--bg:#f3f5f7;--card:#fff;--yes:#b3261e;--close:#8a5a00;--no:#1c6b3c;--inc:#4b5563;--accent:#1f5f99}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
-h1{font-size:24px;margin:0 0 2px}h2{font-size:19px;margin:0 0 4px}h3{font-size:15px;margin:14px 0 4px}
-p{margin:0 0 8px}.mute{color:var(--mute);font-size:13px}.err{color:var(--yes)}.warn{color:var(--close)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px;min-width:0}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
-.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:10px}
-label{font-size:13px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
-label.in{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:15px}
-input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid #aeb9c3;border-radius:5px;padding:6px 8px;width:100px}
-input[type=file]{width:100%;max-width:330px;font-size:13px}input[type=radio]{width:auto}select{width:auto}
-textarea{width:300px;max-width:100%;height:37px;min-height:37px;text-transform:uppercase}
-button{font:inherit;border:1px solid var(--accent);background:#fff;color:var(--accent);border-radius:5px;padding:6px 14px;cursor:pointer}
-button.primary{background:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}
-button.link{border:0;padding:0;text-decoration:underline;background:none}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
-th{text-align:left;font-size:12px;color:var(--mute);white-space:nowrap}
-th,td{padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
-.v{color:var(--c);font-weight:600}
-.YES{--c:var(--yes)}.CLOSE{--c:var(--close)}.NO{--c:var(--no)}.INCOMPLETE{--c:var(--inc)}
-.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;margin:12px 0}
-.rule{border:1px solid var(--line);border-left:6px solid var(--c);border-radius:5px;padding:8px 12px}
-.rule b{color:var(--c);font-size:18px;display:block}
-.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:20px;margin-top:12px}
-@media(max-width:820px){.detail{grid-template-columns:minmax(0,1fr)}}
-canvas{width:100%;max-width:420px;height:auto;border:1px solid var(--line);border-radius:5px;display:block}
-ul{margin:6px 0;padding-left:20px}.why li{margin-bottom:4px}
-progress{width:100%;height:14px;accent-color:var(--accent);display:block}
-dialog{max-width:760px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:8px;padding:20px;color:var(--ink)}
-dialog::backdrop{background:rgba(10,20,30,.45)}
-dialog td{white-space:normal;vertical-align:top}code{font:13px Consolas,monospace}
-[hidden]{display:none!important}
-</style>
-</head>
-<body><main>
-<h1>Airport Terrain Floor</h1>
-<p class="mute">Is there terrain above a height AFE near a runway end or the airport? Builds glass-floor KML files for Google Earth and checks the terrain.</p>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Airport Terrain Floor</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Airport Terrain Floor</h1>
+      <p class="mute">
+        Is there terrain above a height AFE near a runway end or the airport? Builds glass-floor KML files for
+        Google Earth and checks the terrain.
+      </p>
 
-<div class="two">
-<section class="card">
- <div class="head" style="margin:0"><h2>Airport source</h2><button class="link" id="hA" type="button">File format</button></div>
- <p id="faa"></p>
- <p id="own" class="mute"></p>
- <label>Add your own airports, or load the FAA zip by hand (zip or CSV files)<input type="file" id="apf" accept=".zip,.csv" multiple></label>
- <div class="row" style="margin-top:10px"><button id="ownAll" type="button" hidden>Show all my airports</button><button id="ownDel" type="button" hidden>Remove my airports</button></div>
-</section>
-<section class="card">
- <div class="head" style="margin:0"><h2>Terrain source</h2><button class="link" id="hT" type="button">About the sources</button></div>
- <label class="in"><input type="radio" name="t" value="auto" checked> Automatic: USGS 3DEP in the US, AWS Terrain Tiles elsewhere</label>
- <label class="in" style="margin:4px 0 8px"><input type="radio" name="t" value="own" id="tOwn" disabled> My terrain files</label>
- <div class="row"><label>GeoTIFF, SRTM .hgt, DTED, or a zip of them<input type="file" id="tf" accept=".tif,.tiff,.hgt,.dt0,.dt1,.dt2,.zip" multiple></label>
- <label>Units if not stated<select id="tu"><option value="m">metres</option><option value="ft">feet</option></select></label>
- <button id="tDel" type="button" hidden>Remove files</button></div>
- <div id="tl" class="mute" style="margin-top:8px"></div>
-</section>
-</div>
+      <!-- Sources -->
+      <div class="two">
+        <section class="card">
+          <div class="head tight">
+            <h2>Airport source</h2>
+            <button class="link" id="hA" type="button">File format</button>
+          </div>
+          <p id="faa"></p>
+          <p id="own" class="mute"></p>
+          <label>
+            Add your own airports, or load the FAA zip by hand (zip or CSV files)
+            <input type="file" id="apf" accept=".zip,.csv" multiple />
+          </label>
+          <div class="row above">
+            <button id="ownAll" type="button" hidden>Show all my airports</button>
+            <button id="ownDel" type="button" hidden>Remove my airports</button>
+          </div>
+        </section>
 
-<form class="card" id="f">
- <h2>Airports</h2>
- <div class="row">
-  <label>ICAO codes (one or several)<textarea id="icao" placeholder="KASE KTEX" autocomplete="off"></textarea></label>
-  <label>Height AFE (ft)<input id="afe" value="1000"></label>
-  <label>Runway radius (NM)<input id="rr" value="2"></label>
-  <label>Airport radius (NM)<input id="ar" value="5"></label>
-  <button class="primary" id="go">Show airports</button>
- </div>
- <div class="row" id="bulk" style="margin-top:12px" hidden><button type="button" id="chkAll">Check all</button><button type="button" id="stop" hidden>Stop</button><button type="button" id="kmlAll">Download all KML</button><button type="button" id="csvAll">Download results (CSV)</button></div>
- <div id="allP" style="margin-top:10px" hidden><progress max="100" value="0"></progress><span class="mute"></span></div>
- <p id="status" style="margin:10px 0 0" role="status"></p>
- <div id="sum"></div>
-</form>
-<div id="out"></div>
-<p class="mute" style="margin-top:20px">Terrain only: towers, buildings and other obstacles are not considered. Circles are centred on the runway end (not the displaced threshold) and the airport reference point. Not an FAA product.</p>
-</main>
+        <section class="card">
+          <div class="head tight">
+            <h2>Terrain source</h2>
+            <button class="link" id="hT" type="button">About the sources</button>
+          </div>
+          <label class="in">
+            <input type="radio" name="t" value="auto" checked />
+            Automatic: USGS 3DEP in the US, AWS Terrain Tiles elsewhere
+          </label>
+          <label class="in">
+            <input type="radio" name="t" value="own" id="tOwn" disabled />
+            My terrain files
+          </label>
+          <div class="row above">
+            <label>
+              GeoTIFF, SRTM .hgt, DTED, or a zip of them
+              <input type="file" id="tf" accept=".tif,.tiff,.hgt,.dt0,.dt1,.dt2,.zip" multiple />
+            </label>
+            <label>
+              Units if not stated
+              <select id="tu">
+                <option value="m">metres</option>
+                <option value="ft">feet</option>
+              </select>
+            </label>
+            <button id="tDel" type="button" hidden>Remove files</button>
+          </div>
+          <div id="tl" class="mute above"></div>
+        </section>
+      </div>
 
-<dialog id="dA"><h2>Airport file format</h2>
-<p>US airports come from the FAA's NASR file, fetched for each 28-day cycle. For other airports, load three CSV files with the same names and columns as the FAA's: <code>APT_BASE.csv</code>, <code>APT_RWY.csv</code> and <code>APT_RWY_END.csv</code>, on their own or in a zip. Extra columns are ignored, and column order does not matter.</p>
-<p><button type="button" id="tpl">Download a template</button></p>
-<div class="scroll"><table><thead><tr><th>File</th><th>Column</th><th>What goes in it</th></tr></thead><tbody>
-<tr><td>APT_BASE</td><td><code>ARPT_ID, ICAO_ID, ARPT_NAME, COUNTRY_CODE</code></td><td>Identifiers. ARPT_ID ties the three files together; the ICAO code is fine for both. Two-letter country.</td></tr>
-<tr><td></td><td><code>EFF_DATE</code></td><td>Your source's revision date.</td></tr>
-<tr><td></td><td><code>LAT_DECIMAL, LONG_DECIMAL</code></td><td>Airport reference point in decimal degrees, south and west negative. Or leave them empty and fill <code>LAT_DEG, LAT_MIN, LAT_SEC, LAT_HEMIS</code> and the <code>LONG_</code> ones. Minutes may have decimals.</td></tr>
-<tr><td></td><td><code>ELEV</code></td><td>Field elevation in <b>feet</b>.</td></tr>
-<tr><td></td><td><code>ARPT_PSN_SOURCE, POSITION_SRC_DATE, ARPT_ELEV_SOURCE, ELEVATION_SRC_DATE</code></td><td>Where each value came from, such as Jeppesen, and its date. Shown in the report and the KML.</td></tr>
-<tr><td>APT_RWY</td><td><code>ARPT_ID, RWY_ID, RWY_LEN</code></td><td>Runway such as 08/26 and its published length in <b>feet</b>, used to check the positions.</td></tr>
-<tr><td>APT_RWY_END</td><td><code>ARPT_ID, RWY_ID, RWY_END_ID</code></td><td>One row for each end. RWY_ID must match APT_RWY.</td></tr>
-<tr><td></td><td><code>LAT_DECIMAL, LONG_DECIMAL</code></td><td>The <b>runway end</b>. Or use <code>RWY_END_LAT_DEG</code>, <code>_MIN</code>, <code>_SEC</code>, <code>_HEMIS</code> and the <code>RWY_END_LONG_</code> ones.</td></tr>
-<tr><td></td><td><code>LAT_DISPLACED_THR_DECIMAL, LONG_DISPLACED_THR_DECIMAL, DISPLACED_THR_LEN</code></td><td>If your source only gives the landing threshold, leave the runway end empty and fill these. The page works back to the runway end. Length in <b>feet</b>.</td></tr>
-<tr><td></td><td><code>RWY_END_PSN_SOURCE, RWY_END_PSN_DATE</code></td><td>Source and date of the position.</td></tr>
-</tbody></table></div>
-<p class="mute" style="margin-top:8px">A position printed to 0.1 minute is only good to about ±300 ft. FAA data is used for US airports even if your file lists them; your file is used everywhere else. Files stay in this browser and are not uploaded.</p>
-<button type="button" class="primary" data-close>Close</button></dialog>
+      <!-- Airports to show, and the overview -->
+      <form class="card" id="f">
+        <h2>Airports</h2>
+        <div class="row">
+          <label>
+            ICAO codes (one or several)
+            <textarea id="icao" placeholder="KASE KTEX" autocomplete="off"></textarea>
+          </label>
+          <label>Height AFE (ft)<input id="afe" value="1000" /></label>
+          <label>Runway radius (NM)<input id="rr" value="2" /></label>
+          <label>Airport radius (NM)<input id="ar" value="5" /></label>
+          <button class="primary" id="go">Show airports</button>
+        </div>
+        <div class="row above" id="bulk" hidden>
+          <button type="button" id="chkAll">Check all</button>
+          <button type="button" id="stop" hidden>Stop</button>
+          <button type="button" id="kmlAll">Download all KML</button>
+          <button type="button" id="csvAll">Download results (CSV)</button>
+        </div>
+        <div id="allP" class="above" hidden>
+          <progress max="100" value="0" aria-label="Overall progress"></progress>
+          <span class="mute"></span>
+        </div>
+        <p id="status" class="above" role="status"></p>
+        <div id="sum"></div>
+      </form>
 
-<dialog id="dT"><h2>Terrain sources</h2>
-<h3>Automatic, US</h3><p>The live USGS 3DEP bare-earth elevation service, read on a grid of about 15 m and cross-checked against AWS Terrain Tiles. USGS publishes 0.53 m RMSE for the service and says accuracy varies by area.</p>
-<h3>Automatic, elsewhere</h3><p>AWS Terrain Tiles, a public mix of SRTM and national models. It can be coarse, so treat it as a screening aid.</p>
-<h3>My terrain files</h3><p>GeoTIFF (latitude/longitude, UTM on WGS84, NAD83 or ETRS89, or Web Mercator; uncompressed, LZW or deflate), SRTM <code>.hgt</code> and DTED <code>.dt0 .dt1 .dt2</code>. Every point in the file is used and the highest one in each grid cell is kept, so peaks are not averaged away. Anywhere in a circle your files do not cover makes the result Incomplete. AWS Terrain Tiles are the cross-check when there is a connection. Heights must be above mean sea level. Files are read in this browser and not uploaded, and have to be added again after the page is closed.</p>
-<h3>Results</h3><p><b>YES</b>: the source itself shows terrain above the floor inside the circle. <b>Verify</b>: too close to call, or the sources disagree; the panel says which. <b>Incomplete</b>: elevation or a runway end is missing. <b>No</b>: none of these.</p>
-<button type="button" class="primary" data-close>Close</button></dialog>
+      <!-- One panel for each airport -->
+      <div id="out"></div>
 
-<script>
-"use strict";
-const FT=3.280839895, NM=1852, MARGIN=100, $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const num=s=>String(s??"").trim()===""?NaN:Number(s);
-const status=(t,bad)=>{$("status").textContent=t;$("status").className=bad?"err":"mute"};
-const fmt=n=>Math.round(n).toLocaleString("en-US");
-const frame=()=>new Promise(r=>setTimeout(r,0));
-const rad=Math.PI/180;
-// WGS84 metres per degree
-function mPerDeg(lat){
-  const a=6378137,e2=.00669437999,s=Math.sin(lat*rad),k=1-e2*s*s;
-  return {lat:rad*a*(1-e2)/k**1.5,lon:rad*a/Math.sqrt(k)*Math.cos(lat*rad)};
-}
-function between(a,b){ // metres and true bearing, for distances of a few NM
-  const d=mPerDeg((a.lat+b.lat)/2),n=(b.lat-a.lat)*d.lat,e=((b.lon-a.lon+540)%360-180)*d.lon;
-  return {m:Math.hypot(n,e),brg:(Math.atan2(e,n)/rad+360)%360};
-}
-function move(p,m,brg){
-  const dy=m*Math.cos(brg*rad),dx=m*Math.sin(brg*rad),lat=p.lat+dy/mPerDeg(p.lat+dy/222000).lat;
-  return {lat,lon:p.lon+dx/mPerDeg((lat+p.lat)/2).lon};
-}
-const where=r=>`${r.dist.toFixed(2)} NM / ${String(Math.round(r.brg)%360).padStart(3,"0")}°T`;
+      <p class="mute above">
+        Terrain only: towers, buildings and other obstacles are not considered. Circles are centred on the runway
+        end (not the displaced threshold) and the airport reference point. Not an FAA product.
+      </p>
+    </main>
 
-/* ---------- zip ---------- */
-const pipe=async(u,t)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(t)).arrayBuffer());
-async function unzip(u,want){
-  const d=new DataView(u.buffer,u.byteOffset,u.byteLength);let e=u.length-22;
-  while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;
-  if(e<0)throw new Error("not a zip file");
-  const out={};let p=d.getUint32(e+16,true);
-  for(let i=d.getUint16(e+10,true);i--;){
-    if(d.getUint32(p,true)!==0x02014b50)throw new Error("damaged zip file");
-    const method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),lo=d.getUint32(p+42,true);
-    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl)).split("/").pop();
-    p+=46+nl+d.getUint16(p+30,true)+d.getUint16(p+32,true);
-    if(!want(name))continue;
-    const at=lo+30+d.getUint16(lo+26,true)+d.getUint16(lo+28,true),raw=u.subarray(at,at+size);
-    if(method!==0&&method!==8)throw new Error("unsupported zip compression");
-    out[name]=method?await pipe(raw,new DecompressionStream("deflate-raw")):raw;
-  }
-  return out;
-}
-const CRC=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
-function crc32(u){let c=~0;for(const b of u)c=CRC[(c^b)&255]^(c>>>8);return ~c>>>0}
-async function zip(files){ // {name: text}
-  const parts=[],dir=[];let at=0,n=0;
-  for(const [name,text] of Object.entries(files)){
-    const u=new TextEncoder().encode(text),z=await pipe(u,new CompressionStream("deflate-raw")),nm=new TextEncoder().encode(name);
-    const h=(sig,extra)=>{const b=new Uint8Array(sig===0x04034b50?30:46),d=new DataView(b.buffer);let o=0;const w2=v=>{d.setUint16(o,v,true);o+=2},w4=v=>{d.setUint32(o,v,true);o+=4};
-      w4(sig);if(extra)w2(20);w2(20);w2(0x800);w2(8);w2(0);w2(0x21);w4(crc32(u));w4(z.length);w4(u.length);w2(nm.length);w2(0);if(extra){w2(0);w2(0);w2(0);w4(0);w4(at)}return b};
-    dir.push(h(0x02014b50,true),nm);const l=h(0x04034b50);parts.push(l,nm,z);at+=l.length+nm.length+z.length;n++;
-  }
-  const dl=dir.reduce((s,x)=>s+x.length,0),e=new Uint8Array(22),d=new DataView(e.buffer);
-  d.setUint32(0,0x06054b50,true);d.setUint16(8,n,true);d.setUint16(10,n,true);d.setUint32(12,dl,true);d.setUint32(16,at,true);
-  return new Blob([...parts,...dir,e],{type:"application/zip"});
-}
-function save(name,blob){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name.replace(/[^\w.-]+/g,"_");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+    <dialog id="dA">
+      <h2>Airport file format</h2>
+      <p>
+        US airports come from the FAA's NASR file, fetched for each 28-day cycle. For other airports, load three
+        CSV files with the same names and columns as the FAA's: <code>APT_BASE.csv</code>,
+        <code>APT_RWY.csv</code> and <code>APT_RWY_END.csv</code>, on their own or in a zip. Extra columns are
+        ignored, and column order does not matter.
+      </p>
+      <p><button type="button" id="tpl">Download a template</button></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Column</th>
+              <th>What goes in it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>APT_BASE</td>
+              <td><code>ARPT_ID, ICAO_ID, ARPT_NAME, COUNTRY_CODE</code></td>
+              <td>
+                Identifiers. ARPT_ID ties the three files together; the ICAO code is fine for both. Two-letter
+                country.
+              </td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>EFF_DATE</code></td>
+              <td>Your source's revision date.</td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>LAT_DECIMAL, LONG_DECIMAL</code></td>
+              <td>
+                Airport reference point in decimal degrees, south and west negative. Or leave them empty and fill
+                <code>LAT_DEG, LAT_MIN, LAT_SEC, LAT_HEMIS</code> and the <code>LONG_</code> ones. Minutes may
+                have decimals.
+              </td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>ELEV</code></td>
+              <td>Field elevation in <b>feet</b>.</td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>ARPT_PSN_SOURCE, POSITION_SRC_DATE, ARPT_ELEV_SOURCE, ELEVATION_SRC_DATE</code></td>
+              <td>
+                Where each value came from, such as Jeppesen, and its date. Shown in the report and the KML.
+              </td>
+            </tr>
+            <tr>
+              <td>APT_RWY</td>
+              <td><code>ARPT_ID, RWY_ID, RWY_LEN</code></td>
+              <td>
+                Runway such as 08/26 and its published length in <b>feet</b>, used to check the positions.
+              </td>
+            </tr>
+            <tr>
+              <td>APT_RWY_END</td>
+              <td><code>ARPT_ID, RWY_ID, RWY_END_ID</code></td>
+              <td>One row for each end. RWY_ID must match APT_RWY.</td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>LAT_DECIMAL, LONG_DECIMAL</code></td>
+              <td>
+                The <b>runway end</b>. Or use <code>RWY_END_LAT_DEG</code>, <code>_MIN</code>,
+                <code>_SEC</code>, <code>_HEMIS</code> and the <code>RWY_END_LONG_</code> ones.
+              </td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>LAT_DISPLACED_THR_DECIMAL, LONG_DISPLACED_THR_DECIMAL, DISPLACED_THR_LEN</code></td>
+              <td>
+                If your source only gives the landing threshold, leave the runway end empty and fill these. The
+                page works back to the runway end. Length in <b>feet</b>.
+              </td>
+            </tr>
+            <tr>
+              <td></td>
+              <td><code>RWY_END_PSN_SOURCE, RWY_END_PSN_DATE</code></td>
+              <td>Source and date of the position.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="mute above">
+        A position printed to 0.1 minute is only good to about ±300 ft. FAA data is used for US airports even if
+        your file lists them; your file is used everywhere else. Files stay in this browser and are not uploaded.
+      </p>
+      <button type="button" class="primary" data-close>Close</button>
+    </dialog>
 
-/* ---------- airport files (FAA NASR layout) ---------- */
-function decode(b){try{return new TextDecoder("utf-8",{fatal:true}).decode(b)}catch{return new TextDecoder("windows-1252").decode(b)}}
-function csv(bytes,each){
-  const t=decode(bytes),n=t.length;let i=t.charCodeAt(0)===0xFEFF?1:0,h=null,row=[];
-  while(i<n){
-    let c="";
-    if(t[i]==='"'){for(i++;;){const j=t.indexOf('"',i);if(j<0)throw new Error("damaged CSV");c+=t.slice(i,j);i=j+1;if(t[i]==='"'){c+='"';i++}else break}}
-    while(i<n&&t[i]!==","&&t[i]!=="\n"){const ch=t[i++];if(ch!=="\r")c+=ch}
-    row.push(c.trim());
-    if(i>=n||t[i]==="\n"){
-      if(!h)h=row;else if(row.some(x=>x))each(Object.fromEntries(h.map((k,j)=>[k,row[j]??""])));
-      row=[];
-    }
-    i++;
-  }
-  return h||[];
-}
-// Decimal degrees, or degrees, minutes, seconds and hemisphere. res is the size of the last digit, in degrees.
-function coord(r,dec,pre,pos,neg,max){
-  if(r[dec]){const v=num(r[dec]);return Math.abs(v)<=max?{v,res:10**-(r[dec].split(".")[1]||"").length}:null}
-  const D=r[pre+"_DEG"],M=r[pre+"_MIN"]||"0",S=r[pre+"_SEC"]||"",H=(r[pre+"_HEMIS"]||"").toUpperCase();
-  if(!D||(H!==pos&&H!==neg))return null;
-  const d=num(D),m=num(M),s=num(S||"0"),v=d+m/60+s/3600;
-  if(!(d>=0&&m>=0&&m<60&&s>=0&&s<60&&v<=max))return null;
-  const dp=x=>(x.split(".")[1]||"").length,res=S?10**-dp(S)/3600:r[pre+"_MIN"]?10**-dp(M)/60:10**-dp(D);
-  return {v:H===neg?-v:v,res};
-}
-function place(r,latDec,latPre,lonDec,lonPre){
-  const a=coord(r,latDec,latPre,"N","S",85),b=coord(r,lonDec,lonPre,"E","W",180);
-  return a&&b?{lat:a.v,lon:b.v,res:Math.max(a.res,b.res)}:null;
-}
-const FILES=["APT_BASE.csv","APT_RWY.csv","APT_RWY_END.csv"];
-async function readAirports(files){
-  const z={},want=n=>FILES.some(f=>f.toLowerCase()===n.toLowerCase());
-  const add=o=>{for(const [n,b] of Object.entries(o)){const f=FILES.find(x=>x.toLowerCase()===n.toLowerCase());if(f)z[f]=b}};
-  for(const file of files){
-    const u=new Uint8Array(await file.arrayBuffer());
-    if(/\.zip$/i.test(file.name)){
-      const o=await unzip(u,n=>want(n)||/APT_CSV\.zip$/i.test(n)),inner=Object.keys(o).find(n=>/\.zip$/i.test(n));
-      add(inner?await unzip(o[inner],want):o);
-    }else add({[file.name]:u});
-  }
-  for(const f of FILES)if(!z[f])throw new Error(`${f} is missing. Load all three files together, or a zip of them`);
-  const need=(h,cols,f)=>{for(const c of cols)if(!h.includes(c))throw new Error(`${f} has no ${c} column`)};
-  const site={},src=(a,b)=>[a,b].filter(Boolean).join(" "),key=r=>r.SITE_NO||r.ARPT_ID;let cycle="";
-  need(csv(z[FILES[0]],r=>{
-    if((r.SITE_TYPE_CODE||"A")!=="A"||!key(r))return;cycle=r.EFF_DATE||cycle;
-    site[key(r)]={icao:(r.ICAO_ID||"").toUpperCase(),id:(r.ARPT_ID||"").toUpperCase(),name:r.ARPT_NAME||"",country:r.COUNTRY_CODE||"",status:r.ARPT_STATUS||"O",rev:r.EFF_DATE||"",
-      pos:place(r,"LAT_DECIMAL","LAT","LONG_DECIMAL","LONG"),elev:num(r.ELEV),psrc:src(r.ARPT_PSN_SOURCE,r.POSITION_SRC_DATE),esrc:src(r.ARPT_ELEV_SOURCE,r.ELEVATION_SRC_DATE),rwy:{}};
-  }),["ARPT_ID","ELEV"],FILES[0]);
-  need(csv(z[FILES[1]],r=>{
-    // Zero-length entries (such as 00X) are not runways; H entries are helipads.
-    const s=site[key(r)];if(s&&!/^H/.test(r.RWY_ID)&&num(r.RWY_LEN)!==0)s.rwy[r.RWY_ID]={len:num(r.RWY_LEN),ends:[]};
-  }),["ARPT_ID","RWY_ID","RWY_LEN"],FILES[1]);
-  const orphans=[];
-  need(csv(z[FILES[2]],r=>{
-    const s=site[key(r)],w=s?.rwy[r.RWY_ID];
-    if(!w){if(s&&!/^H|X$/.test(r.RWY_ID))orphans.push(`${r.ARPT_ID} ${r.RWY_ID}`);return}
-    // Excel drops the leading zero of 08.
-    const id=/^\d$/.test(r.RWY_END_ID)?"0"+r.RWY_END_ID:r.RWY_END_ID;
-    const e={id,src:src(r.RWY_END_PSN_SOURCE,r.RWY_END_PSN_DATE),pos:place(r,"LAT_DECIMAL","RWY_END_LAT","LONG_DECIMAL","RWY_END_LONG")};
-    if(!e.pos){const t=place(r,"LAT_DISPLACED_THR_DECIMAL","DISPLACED_THR_LAT","LONG_DISPLACED_THR_DECIMAL","DISPLACED_THR_LONG"),l=num(r.DISPLACED_THR_LEN);if(t&&l>=0)e.thr={...t,len:l}}
-    w.ends.push(e);
-  }),["ARPT_ID","RWY_ID","RWY_END_ID"],FILES[2]);
-  const by={},all=Object.values(site);
-  for(const s of all)if(s.id)by[s.id]=by[s.id]||s;
-  for(const s of all)if(s.icao)by[s.icao]=s;
-  if(!all.length)throw new Error("no airports found");
-  return {cycle,file:files.map(f=>f.name).join(", "),by,count:all.length,orphans};
-}
-// Kept between visits. If the browser refuses, files are just loaded again next time.
-function store(key,val){
-  return new Promise(res=>{
-    try{const q=indexedDB.open("terrain-floor-2",1);
-      q.onupgradeneeded=()=>q.result.createObjectStore("k");q.onerror=()=>res(null);
-      q.onsuccess=()=>{const t=q.result.transaction("k",val===undefined?"readonly":"readwrite").objectStore("k"),r=val===undefined?t.get(key):val?t.put(val,key):t.delete(key);r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)};
-    }catch{res(null)}
-  });
-}
-let faa=null,own=null,faaNote="";
-const DAY=864e5,eff=c=>Date.parse(c.replace(/\//g,"-")+"T09:01:00Z");
-function faaState(){
-  if(!faa)return {cls:"warn",t:"FAA NASR: not loaded."};
-  const s=eff(faa.cycle),e=s+28*DAY,end=new Date(e).toISOString().slice(0,10);
-  if(Date.now()<s)return {cls:"warn",t:`FAA NASR cycle ${faa.cycle} is not effective yet.`};
-  if(Date.now()>=e)return {cls:"err",t:`FAA NASR cycle ${faa.cycle} expired on ${end}.`};
-  return {cls:"",t:`FAA NASR cycle ${faa.cycle}, good until ${end}.`};
-}
-function showSources(){
-  const s=faaState();
-  $("faa").className=s.cls;
-  $("faa").innerHTML=`${esc(s.t)} ${faa?`<span class="mute">${fmt(faa.count)} airports, ${esc(faa.how)}.</span>`:""} ${faaNote?`<span class="mute">${esc(faaNote)}</span>`:""} <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/" target="_blank" rel="noopener" class="mute">FAA page</a>`;
-  $("own").innerHTML=own?`Your airports: <b>${esc(own.list.join(" "))}</b> (${esc(own.file)})${own.orphans.length?`<br><span class="err">Runway ends with no matching runway: ${esc(own.orphans.slice(0,5).join(", "))}</span>`:""}`:"No airports of your own loaded.";
-  $("ownAll").hidden=$("ownDel").hidden=!own;
-}
-$("apf").addEventListener("change",async e=>{
-  const files=[...e.target.files];if(!files.length)return;
-  $("own").textContent="Reading…";
-  try{
-    const r=await readAirports(files);
-    if(r.count>5000){ // a whole NASR file rather than a list of the user's own
-      if(!/^\d{4}\/\d\d\/\d\d$/.test(r.cycle))throw new Error("no effective date in the file");
-      faa={...r,how:`loaded by hand from ${r.file}`};faaNote="";store("faa",faa);
-    }else{own={...r,list:[...new Set(Object.values(r.by).map(s=>s.icao||s.id))].sort()};store("own",own)}
-    showSources();status("");
-  }catch(x){showSources();status(`Could not read ${files.map(f=>f.name).join(", ")}: ${x.message}`,true)}
-  e.target.value="";
-});
-$("ownDel").onclick=()=>{if(confirm("Remove your airports from this browser?")){own=null;store("own",null);showSources()}};
-$("ownAll").onclick=()=>{$("icao").value=own.list.join(" ");$("f").requestSubmit()};
-// The FAA server does not let a web page read its files, so a scheduled job copies the FAA zip, unchanged, next to this page.
-const BASE=location.protocol==="https:"&&location.hostname.endsWith(".github.io")?"":"https://ztlhayden.github.io/terrain-check/";
-async function autoFAA(){
-  try{
-    const m=await (await fetch(BASE+"data/manifest.json",{cache:"no-store"})).json();
-    if(faa&&eff(faa.cycle)>=eff(m.cycle))return;
-    $("faa").className="mute";$("faa").innerHTML=`Fetching FAA NASR cycle ${esc(m.cycle)}…<progress></progress>`;
-    const r=await fetch(BASE+"data/"+m.file);if(!r.ok)throw new Error("HTTP "+r.status);
-    const b=await r.arrayBuffer(),sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map(x=>x.toString(16).padStart(2,"0")).join("");
-    if(sha!==m.sha256)throw new Error("the file does not match its checksum");
-    const a=await readAirports([new File([b],m.file)]);
-    if(a.cycle!==m.cycle)throw new Error("the file is a different cycle than announced");
-    faa={...a,how:`fetched automatically (${m.file})`};store("faa",faa);faaNote="";
-  }catch(x){faaNote=`Automatic update failed (${x.message}). You can load the FAA zip by hand.`}
-  showSources();
-}
+    <dialog id="dT">
+      <h2>Terrain sources</h2>
+      <h3>Automatic, US</h3>
+      <p>
+        The live USGS 3DEP bare-earth elevation service, read on a grid of about 15 m and cross-checked against
+        AWS Terrain Tiles. USGS publishes 0.53 m RMSE for the service and says accuracy varies by area.
+      </p>
+      <h3>Automatic, elsewhere</h3>
+      <p>
+        AWS Terrain Tiles, a public mix of SRTM and national models. It can be coarse, so treat it as a screening
+        aid.
+      </p>
+      <h3>My terrain files</h3>
+      <p>
+        GeoTIFF (latitude/longitude, UTM on WGS84, NAD83 or ETRS89, or Web Mercator; uncompressed, LZW or
+        deflate), SRTM <code>.hgt</code> and DTED <code>.dt0 .dt1 .dt2</code>. Every point in the file is used and
+        the highest one in each grid cell is kept, so peaks are not averaged away. Anywhere in a circle your files
+        do not cover makes the result Incomplete. AWS Terrain Tiles are the cross-check when there is a
+        connection. Heights must be above mean sea level. Files are read in this browser and not uploaded, and
+        have to be added again after the page is closed.
+      </p>
+      <h3>Results</h3>
+      <p>
+        <b>YES</b>: the source itself shows terrain above the floor inside the circle. <b>Verify</b>: too close to
+        call, or the sources disagree; the panel says which. <b>Incomplete</b>: elevation or a runway end is
+        missing. <b>No</b>: none of these.
+      </p>
+      <button type="button" class="primary" data-close>Close</button>
+    </dialog>
 
-function runwayChecks(id,a,b,lenFt,slackFt){
-  const r=[],g=between(a,b),L=g.m*FT;
-  if(!(lenFt>0))r.push(`Runway ${id}: no published length, so the positions could not be checked.`);
-  else if(Math.abs(L-lenFt)>Math.max(50,lenFt*.01)+slackFt)r.push(`Runway ${id}: the ends are ${fmt(L)} ft apart but the published length is ${fmt(lenFt)} ft.`);
-  const m=/^(\d{1,2})(?!\d)/.exec(a.id||"");
-  if(m&&+m[1]>=1&&+m[1]<=36){const diff=Math.abs((g.brg-m[1]*10+540)%360-180);
-    if(diff>35)r.push(`Runway ${id}: the true bearing from ${a.id} is ${Math.round(g.brg)}°. Check the ends are not swapped.`)}
-  return r;
-}
-function build(code,s,mine){
-  const ap={code,name:s.name,us:s.country==="US",mine,elev:s.elev,checks:[],pts:[],lines:[],gap:false,elevSrc:s.esrc};
-  ap.source=mine?`Your airport file ${own.file}${s.rev?`, revision ${s.rev}`:""}`:`FAA NASR, cycle ${faa.cycle}`;
-  if(!s.pos)throw new Error(`${code}: the airport reference point is missing or not valid`);
-  ap.pts.push({label:"Airport",kind:"apt",lat:s.pos.lat,lon:s.pos.lon,src:s.psrc});
-  if(!mine){const st=faaState();if(st.cls)ap.checks.push(st.t)}
-  if(s.status!=="O")ap.checks.push("The file lists this airport as closed.");
-  if(!mine&&!ap.us)ap.checks.push(`This airport is in country ${s.country}. The FAA is not its data authority: consider loading it in your own airport file.`);
-  let res=s.pos.res;
-  for(const [rid,w] of Object.entries(s.rwy)){
-    const ids=w.ends.map(e=>e.id).join("/")||rid,at=e=>e.pos||e.thr;
-    const done=w.ends.map((e,i)=>{
-      if(e.pos)return {...e.pos,id:e.id,src:e.src};
-      const o=w.ends.length===2&&at(w.ends[1-i]);
-      return e.thr&&o?{...move(e.thr,e.thr.len/FT,between(o,e.thr).brg),res:e.thr.res,id:e.id,src:`${e.src}, moved back ${fmt(e.thr.len)} ft from the displaced threshold`}:null;
-    });
-    if(done.length!==2||done.includes(null)){ap.gap=true;ap.checks.push(`Runway ${ids}: the position of an end is missing, so that circle is not drawn.`)}
-    const good=done.filter(Boolean);
-    for(const e of good){ap.pts.push({label:"RWY "+e.id,kind:"rwy",lat:e.lat,lon:e.lon,src:e.src});res=Math.max(res,e.res)}
-    if(good.length===2)ap.lines.push({id:ids,a:good[0],b:good[1]});
-    if(good.length===2)ap.checks.push(...runwayChecks(ids,good[0],good[1],w.len,(good[0].res+good[1].res)/2*111320*FT));
-  }
-  const off=res/2*111320*FT;
-  if(mine&&off>100)ap.checks.push(`A position is only given to about ±${fmt(off)} ft (${(off/6076.1).toFixed(2)} NM). Treat terrain near a circle's edge as inside it.`);
-  if(mine&&(!s.psrc||!s.esrc))ap.checks.push("Your file does not give a source for the airport position or the field elevation.");
-  if(!Number.isFinite(ap.elev))ap.checks.push("The field elevation is missing.");
-  else if(ap.elev<-1500||ap.elev>16000)ap.checks.push(`Field elevation ${fmt(ap.elev)} ft is out of range.`);
-  for(const p of ap.pts){const d=between(ap.pts[0],p).m/NM;if(d>3)ap.checks.push(`${p.label} is ${d.toFixed(1)} NM from the airport reference point.`)}
-  if(ap.pts.length<2){ap.gap=true;ap.checks.push("No runway ends.")}
-  return ap;
-}
-$("tpl").onclick=async()=>save("airport_template.zip",await zip({
-"APT_BASE.csv":"EFF_DATE,ARPT_ID,ICAO_ID,ARPT_NAME,COUNTRY_CODE,LAT_DEG,LAT_MIN,LAT_SEC,LAT_HEMIS,LAT_DECIMAL,LONG_DEG,LONG_MIN,LONG_SEC,LONG_HEMIS,LONG_DECIMAL,ELEV,ARPT_PSN_SOURCE,POSITION_SRC_DATE,ARPT_ELEV_SOURCE,ELEVATION_SRC_DATE\r\n2026/11/26,ZZZZ,ZZZZ,EXAMPLE ONLY,ZZ,10,0,6.9,N,,20,0,39.4,E,,1200,JEPPESEN,2026/11/26,JEPPESEN,2026/11/26\r\n",
-"APT_RWY.csv":"ARPT_ID,RWY_ID,RWY_LEN\r\nZZZZ,08/26,8000\r\n",
-"APT_RWY_END.csv":"ARPT_ID,RWY_ID,RWY_END_ID,RWY_END_LAT_DEG,RWY_END_LAT_MIN,RWY_END_LAT_SEC,RWY_END_LAT_HEMIS,LAT_DECIMAL,RWY_END_LONG_DEG,RWY_END_LONG_MIN,RWY_END_LONG_SEC,RWY_END_LONG_HEMIS,LONG_DECIMAL,LAT_DISPLACED_THR_DECIMAL,LONG_DISPLACED_THR_DECIMAL,DISPLACED_THR_LEN,RWY_END_PSN_SOURCE,RWY_END_PSN_DATE\r\nZZZZ,08/26,08,,,,,10.000000,,,,,20.000000,,,,JEPPESEN,2026/11/26\r\nZZZZ,08/26,26,,,,,,,,,,,10.003589,20.020533,500,JEPPESEN,2026/11/26\r\n"}));
-for(const [b,d] of [["hA","dA"],["hT","dT"]])$(b).onclick=()=>$(d).showModal();
-document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
-
-/* ---------- elevation: online sources ---------- */
-// Decoded by hand rather than through a canvas: privacy settings in some browsers add noise to canvas reads.
-async function decodePNG(buf){
-  const d=new DataView(buf),u=new Uint8Array(buf),idat=[];let p=8,w,h,ct;
-  while(p<u.length){
-    const len=d.getUint32(p),type=String.fromCharCode(...u.subarray(p+4,p+8)),at=p+8;
-    if(type==="IHDR"){w=d.getUint32(at);h=d.getUint32(at+4);ct=u[at+9];
-      if(u[at+8]!==8||(ct!==2&&ct!==6)||u[at+12])throw new Error("unexpected elevation tile format")}
-    else if(type==="IDAT")idat.push(u.subarray(at,at+len));
-    p=at+len+4;
-  }
-  const raw=new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-  const n=ct===2?3:4,st=w*n,out=new Uint8Array(st*h),elev=new Float32Array(w*h);
-  for(let y=0,s=0;y<h;y++){
-    const f=raw[s++],o=y*st;
-    for(let x=0;x<st;x++){
-      const a=x>=n?out[o+x-n]:0,b=y?out[o+x-st]:0,c=y&&x>=n?out[o+x-st-n]:0;let v=raw[s++];
-      if(f===1)v+=a;else if(f===2)v+=b;else if(f===3)v+=(a+b)>>1;
-      else if(f===4){const q=a+b-c,pa=Math.abs(q-a),pb=Math.abs(q-b),pc=Math.abs(q-c);v+=pa<=pb&&pa<=pc?a:pb<=pc?b:c}
-      out[o+x]=v;
-    }
-  }
-  for(let i=0,j=0;i<elev.length;i++,j+=n)elev[i]=(out[j]*256+out[j+1]+out[j+2]/256-32768)*FT;
-  return elev;
-}
-async function tile(z,x,y){
-  const n=2**z;
-  for(let t=0;t<3;t++)try{
-    const r=await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${((x%n)+n)%n}/${y}.png`);
-    if(!r.ok)throw new Error("HTTP "+r.status);return await decodePNG(await r.arrayBuffer());
-  }catch{}
-  return null;
-}
-const px=(lon,S)=>(lon+180)/360*S, py=(lat,S)=>(1-Math.asinh(Math.tan(lat*rad))/Math.PI)/2*S;
-const latOf=(y,S)=>Math.atan(Math.sinh(Math.PI*(1-2*y/S)))/rad, lonOf=(x,S)=>x/S*360-180;
-function box(p,m,S){
-  const d=mPerDeg(p.lat),dy=m/d.lat,dx=m/mPerDeg(Math.min(89,Math.abs(p.lat)+dy)).lon;
-  return [px(p.lon-dx,S),py(p.lat+dy,S),px(p.lon+dx,S),py(p.lat-dy,S)].map(Math.floor);
-}
-function gridFor(circles){
-  const maxLat=Math.max(...circles.map(c=>Math.abs(c.lat))), z=maxLat>75?11:maxLat>58?12:13, S=256*2**z;
-  let b=[1/0,1/0,-1/0,-1/0];
-  for(const c of circles){const q=box(c,c.r*NM+100,S);b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]}
-  const [x0,y0,x1,y1]=b.map(v=>v>>8),nx=x1-x0+1,ny=y1-y0+1;
-  if(nx*ny>400)throw new Error("area too large: check the positions and radii");
-  return {W:nx*256,H:ny*256,ox:x0*256,oy:y0*256,S,z,nx,ny,x0,y0,cell:mPerDeg(circles[0].lat).lon*360/S};
-}
-async function tilesGrid(g,prog){
-  const E=new Float32Array(g.W*g.H).fill(NaN),jobs=[],total=g.nx*g.ny;let done=0,got=0;
-  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++)jobs.push([x,y]);
-  await Promise.all(Array.from({length:8},async()=>{
-    for(let j;j=jobs.pop();){
-      const [x,y]=j,t=await tile(g.z,g.x0+x,g.y0+y);
-      if(t){got++;for(let r=0;r<256;r++)E.set(t.subarray(r*256,r*256+256),(y*256+r)*g.W+x*256)}
-      prog(++done/total,`AWS Terrain Tiles ${done} of ${total}`);
-    }
-  }));
-  return {...g,E,got};
-}
-// USGS 3DEP on the same pixel grid, as uncompressed float TIFFs of up to 1024 px.
-// Without the noData settings the server blends its 3.4e38 no-data value into pixels over water.
-function readTIFF(buf,n,m){
-  const d=new DataView(buf),le=d.getUint16(0)===0x4949,u16=o=>d.getUint16(o,le),u32=o=>d.getUint32(o,le),tag={};
-  const o=u32(4);
-  for(let i=0;i<u16(o);i++){const e=o+2+i*12,t=u16(e+2),c=u32(e+4),sz=t===3?2:4;
-    if(t!==3&&t!==4)continue;
-    const at=c*sz>4?u32(e+8):e+8;tag[u16(e)]=Array.from({length:c},(_,k)=>t===3?u16(at+k*2):u32(at+k*4))}
-  if(tag[256][0]!==n||tag[257][0]!==m||tag[258][0]!==32||tag[259][0]!==1||tag[339][0]!==3)throw new Error("unexpected USGS format");
-  const tw=tag[322]?tag[322][0]:n,th=tag[323]?tag[323][0]:tag[278][0],off=tag[324]||tag[273],across=Math.ceil(n/tw),out=new Float32Array(n*m);
-  off.forEach((b,k)=>{const x0=k%across*tw,y0=Math.floor(k/across)*th;
-    for(let y=y0;y<Math.min(m,y0+th);y++)for(let x=x0;x<Math.min(n,x0+tw);x++)out[y*n+x]=d.getFloat32(b+((y-y0)*tw+x-x0)*4,le)*FT});
-  return out;
-}
-async function usgsGrid(g,prog){
-  const E=new Float32Array(g.W*g.H).fill(NaN),jobs=[],C=1024,half=20037508.342789244,m=2*half/g.S;
-  for(let y=0;y<g.H;y+=C)for(let x=0;x<g.W;x+=C)jobs.push([x,y]);
-  const total=jobs.length;let done=0;prog(0,`USGS 3DEP 0 of ${total}`);
-  await Promise.all(Array.from({length:3},async()=>{
-    for(let j;j=jobs.pop();){
-      const [x,y]=j,w=Math.min(C,g.W-x),h=Math.min(C,g.H-y),l=(g.ox+x)*m-half,t=half-(g.oy+y)*m;
-      const url="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&noData=-999999&noDataInterpretation=esriNoDataMatchAny&bboxSR=3857&imageSR=3857"+
-        `&size=${w},${h}&bbox=${l},${t-h*m},${l+w*m},${t}`;
-      for(let k=0;k<5;k++)try{ // this service is often slow and sometimes answers 502
-        if(k)await new Promise(r=>setTimeout(r,1000*2**(k-1)));
-        const r=await fetch(url,{signal:AbortSignal.timeout(45000)});if(!r.ok)throw new Error("HTTP "+r.status);
-        const v=readTIFF(await r.arrayBuffer(),w,h);
-        for(let q=0;q<h;q++)E.set(v.subarray(q*w,q*w+w),(y+q)*g.W+x);break;
-      }catch{}
-      prog(++done/total,`USGS 3DEP ${done} of ${total}`);
-    }
-  }));
-  return E;
-}
-
-/* ---------- elevation: the user's files ---------- */
-// Transverse Mercator (Krüger series), good to well under a millimetre inside a UTM zone.
-function utm(zone,south){
-  const a=6378137,f=1/298.257223563,n=f/(2-f),n2=n*n,n3=n2*n,k0=.9996,A=a/(1+n)*(1+n2/4+n2*n2/64),lon0=zone*6-183;
-  const al=[n/2-2*n2/3+5*n3/16,13*n2/48-3*n3/5,61*n3/240],be=[n/2-2*n2/3+37*n3/96,n2/48+n3/15,17*n3/480],de=[2*n-2*n2/3-2*n3,7*n2/3-8*n3/5,56*n3/15];
-  const e=2*Math.sqrt(n)/(1+n),N0=south?1e7:0;
-  return {
-    fwd(lon,lat){const s=Math.sin(lat*rad),t=Math.sinh(Math.atanh(s)-e*Math.atanh(e*s)),l=((lon-lon0+540)%360-180)*rad,x=Math.atan2(t,Math.cos(l)),y=Math.atanh(Math.sin(l)/Math.sqrt(1+t*t));
-      let X=y,Y=x;al.forEach((c,j)=>{const k=2*(j+1);X+=c*Math.cos(k*x)*Math.sinh(k*y);Y+=c*Math.sin(k*x)*Math.cosh(k*y)});return [5e5+k0*A*X,N0+k0*A*Y]},
-    inv(E,N){const x=(N-N0)/(k0*A),y=(E-5e5)/(k0*A);let X=x,Y=y;
-      be.forEach((c,j)=>{const k=2*(j+1);X-=c*Math.sin(k*x)*Math.cosh(k*y);Y-=c*Math.cos(k*x)*Math.sinh(k*y)});
-      const chi=Math.asin(Math.sin(X)/Math.cosh(Y));let p=chi;de.forEach((c,j)=>p+=c*Math.sin(2*(j+1)*chi));
-      return [lon0+Math.atan2(Math.sinh(Y),Math.cos(X))/rad,p/rad]}};
-}
-function projection(epsg){
-  const z=(lo,hi,base,s)=>epsg>=lo&&epsg<=hi?utm(epsg-base,s):null;
-  if(epsg===3857){const R=6378137;return {fwd:(lon,lat)=>[lon*rad*R,Math.asinh(Math.tan(lat*rad))*R],inv:(x,y)=>[x/R/rad,Math.atan(Math.sinh(y/R))/rad]}}
-  return z(32601,32660,32600)||z(32701,32760,32700,true)||z(26901,26923,26900)||z(25828,25838,25800)||z(6330,6348,6329)||(epsg===6328?utm(59):epsg===6329?utm(60):null);
-}
-function lzw(src,size){
-  const out=new Uint8Array(size),pre=new Uint16Array(4097),ch=new Uint8Array(4097),len=new Uint16Array(4097);
-  for(let i=0;i<256;i++){ch[i]=i;len[i]=1}
-  let bits=9,next=258,old=-1,o=0,acc=0,nb=0;
-  for(let i=0;;){
-    while(nb<bits){if(i>=src.length)return out;acc=((acc<<8)|src[i++])&0xFFFFFF;nb+=8}
-    const code=(acc>>>(nb-bits))&((1<<bits)-1);nb-=bits;
-    if(code===257)return out;
-    if(code===256){bits=9;next=258;old=-1;continue}
-    const known=code<next||code<256,c0=known?code:old;
-    if(c0<0||(!known&&code!==next))throw new Error("damaged LZW data");
-    const L=len[c0];let c=c0;
-    for(let k=L-1;k>=0;k--){if(o+k<size)out[o+k]=ch[c];if(k)c=pre[c]}
-    const first=ch[c];o+=L;
-    if(!known){if(o<size)out[o]=first;o++}
-    if(old>=0&&next<4096){pre[next]=old;ch[next]=first;len[next]=len[old]+1;next++}
-    if(next>=(1<<bits)-1&&bits<12)bits++;
-    old=code;
-  }
-}
-async function openTIFF(file){
-  const bytes=async(o,n)=>new DataView(await file.slice(o,o+n).arrayBuffer());
-  let d=await bytes(0,16);const le=d.getUint16(0)===0x4949;if(!le&&d.getUint16(0)!==0x4D4D)throw new Error("not a TIFF");
-  const big=d.getUint16(2,le)===43,U=(v,o)=>big?Number(v.getBigUint64(o,le)):v.getUint32(o,le),P=big?8:4;
-  const ifd=U(d,big?8:4);d=await bytes(ifd,8);const cnt=big?U(d,0):d.getUint16(0,le),es=big?20:12;
-  d=await bytes(ifd+(big?8:2),cnt*es);const tag={},SZ={1:1,2:1,3:2,4:4,11:4,12:8,16:8,13:4};
-  for(let i=0;i<cnt;i++){
-    const e=i*es,id=d.getUint16(e,le),ty=d.getUint16(e+2,le),c=U(d,e+4),n=(SZ[ty]||0)*c;if(!n)continue;
-    let v=d,o=e+4+P;if(n>P){v=await bytes(U(d,o),n);o=0}
-    const get={1:k=>v.getUint8(o+k),2:k=>v.getUint8(o+k),3:k=>v.getUint16(o+k*2,le),4:k=>v.getUint32(o+k*4,le),13:k=>v.getUint32(o+k*4,le),11:k=>v.getFloat32(o+k*4,le),12:k=>v.getFloat64(o+k*8,le),16:k=>Number(v.getBigUint64(o+k*8,le))}[ty];
-    tag[id]=Array.from({length:c},(_,k)=>get(k));
-    if(ty===2)tag[id]=String.fromCharCode(...tag[id]).replace(/\0.*$/s,"");
-  }
-  const T=(k,dflt)=>tag[k]?tag[k][0]:dflt,w=T(256),h=T(257),bps=T(258),comp=T(259,1),pred=T(317,1),fmtc=T(339,1);
-  if(T(277,1)!==1)throw new Error("has more than one band");
-  if(![1,5,8,32946].includes(comp))throw new Error(`compression ${comp} is not supported`);
-  if(![16,32,64].includes(bps)||(bps===64&&fmtc!==3)||(bps===16&&fmtc===3))throw new Error(`${bps}-bit format is not supported`);
-  if(![1,2,3].includes(pred)||(pred===2&&bps===64))throw new Error(`predictor ${pred} is not supported`);
-  const key={};for(let i=4,k=tag[34735]||[];i<k.length;i+=4)if(!k[i+1])key[k[i]]=k[i+3];
-  let pr=null;
-  if(key[1024]===2||(!key[1024]&&key[2048]))pr={fwd:(a,b)=>[a,b],inv:(a,b)=>[a,b]};
-  else if(key[1024]===1){pr=projection(key[3072]);if(pr&&key[3076]&&key[3076]!==9001)pr=null}
-  if(!pr)throw new Error(`its map projection (EPSG ${key[3072]||"not given"}) is not supported. Use latitude/longitude, UTM or Web Mercator`);
-  const half=key[1025]===2?0:.5;let g; // x=g0+g1*c+g2*r, y=g3+g4*c+g5*r, at the top left of a pixel
-  if(tag[33550]&&tag[33922]){const s=tag[33550],t=tag[33922];g=[t[3]-t[0]*s[0],s[0],0,t[4]+t[1]*s[1],0,-s[1]]}
-  else if(tag[34264]){const m=tag[34264];g=[m[3],m[0],m[1],m[7],m[4],m[5]]}
-  else throw new Error("has no position information");
-  const det=g[1]*g[5]-g[2]*g[4],vu=key[4099]===9001?1:key[4099]===9002?.3048:key[4099]===9003?1200/3937:null;
-  const nd=tag[42113]!==undefined?parseFloat(tag[42113]):NaN;
-  const tiled=!!tag[322],bw=tiled?T(322):w,bh=tiled?T(323):T(278,h),off=tag[324]||tag[273],cl=tag[325]||tag[279],across=Math.ceil(w/bw),B=bps/8;
-  return {name:file.name,w,h,bw,bh,vu,
-    toLL(c,r){c+=half;r+=half;return pr.inv(g[0]+g[1]*c+g[2]*r,g[3]+g[4]*c+g[5]*r)},
-    fromLL(lon,lat){const [x,y]=pr.fwd(lon,lat),X=x-g[0],Y=y-g[3];return [(X*g[5]-Y*g[2])/det-half,(Y*g[1]-X*g[4])/det-half]},
-    async block(bx,by){
-      const k=by*across+bx,rows=tiled?bh:Math.min(bh,h-by*bh),size=bw*rows*B,out=new Float32Array(bw*rows);
-      if(!cl[k])return out.fill(NaN); // sparse
-      let u=new Uint8Array(await file.slice(off[k],off[k]+cl[k]).arrayBuffer());
-      if(comp===5)u=lzw(u,size);else if(comp!==1)u=await pipe(u,new DecompressionStream("deflate"));
-      if(u.length<size)throw new Error("is damaged");
-      let little=le;const row=bw*B,dv=new DataView(u.buffer,u.byteOffset,u.byteLength);
-      if(pred===2)for(let r=0;r<rows;r++)for(let c=1;c<bw;c++){const o=r*row+c*B;
-        if(B===2)dv.setUint16(o,dv.getUint16(o,le)+dv.getUint16(o-2,le),le);else dv.setUint32(o,dv.getUint32(o,le)+dv.getUint32(o-4,le),le)}
-      if(pred===3){const t=new Uint8Array(row);little=false;
-        for(let r=0;r<rows;r++){const q=u.subarray(r*row,r*row+row);for(let i=1;i<row;i++)q[i]+=q[i-1];
-          for(let c=0;c<bw;c++)for(let b=0;b<B;b++)t[c*B+b]=q[b*bw+c];q.set(t)}}
-      const get=fmtc===3?(B===4?o=>dv.getFloat32(o,little):o=>dv.getFloat64(o,little)):fmtc===2?(B===2?o=>dv.getInt16(o,little):o=>dv.getInt32(o,little)):(B===2?o=>dv.getUint16(o,little):o=>dv.getUint32(o,little));
-      const nf=Math.fround(nd);
-      for(let i=0;i<out.length;i++){const v=get(i*B);out[i]=v===nd||v===nf||!(Math.abs(v)<1e5)?NaN:v}
-      return out;
-    }};
-}
-async function openHGT(file){
-  const m=/([NS])(\d\d)([EW])(\d{3})/i.exec(file.name),n=Math.sqrt(file.size/2);
-  if(!m)throw new Error("needs a name such as N39W107.hgt");
-  if(n!==1201&&n!==3601)throw new Error("is not a 1 or 3 arc-second .hgt");
-  const lat=(m[1].toUpperCase()==="S"?-1:1)*m[2],lon=(m[3].toUpperCase()==="W"?-1:1)*m[4],s=n-1;
-  return {name:file.name,w:n,h:n,bw:n,bh:200,vu:1,toLL:(c,r)=>[lon+c/s,lat+1-r/s],fromLL:(x,y)=>[(x-lon)*s,(lat+1-y)*s],
-    async block(bx,by){const rows=Math.min(200,n-by*200),d=new DataView(await file.slice(by*200*n*2,(by*200+rows)*n*2).arrayBuffer());
-      return Float32Array.from({length:rows*n},(_,i)=>{const v=d.getInt16(i*2);return v===-32768?NaN:v})}};
-}
-async function openDTED(file){
-  const H=new TextDecoder("latin1").decode(await file.slice(0,80).arrayBuffer());
-  if(!H.startsWith("UHL1"))throw new Error("is not a DTED file");
-  const dms=(s,neg)=>{const k=s.length-5;return (+s.slice(0,k)+s.slice(k,k+2)/60+s.slice(k+2,k+4)/3600)*(s.at(-1)===neg?-1:1)};
-  const lon=dms(H.slice(4,12),"W"),lat=dms(H.slice(12,20),"S"),dx=H.slice(20,24)/36000,dy=H.slice(24,28)/36000,w=+H.slice(47,51),h=+H.slice(51,55),rec=12+2*h;
-  if(!(w>1&&h>1&&dx>0&&dy>0)||file.size<3428+w*rec)throw new Error("is damaged");
-  return {name:file.name,w,h,bw:64,bh:h,vu:1,toLL:(c,r)=>[lon+c*dx,lat+(h-1-r)*dy],fromLL:(x,y)=>[(x-lon)/dx,h-1-(y-lat)/dy],
-    async block(bx){const n=Math.min(64,w-bx*64),d=new DataView(await file.slice(3428+bx*64*rec,3428+(bx*64+n)*rec).arrayBuffer()),out=new Float32Array(64*h).fill(NaN);
-      for(let c=0;c<n;c++)for(let r=0;r<h;r++){const q=d.getUint16(c*rec+8+2*(h-1-r)),v=q&0x8000?-(q&0x7FFF):q;out[r*64+c]=v===-32767?NaN:v}
-      return out}};
-}
-let rasters=[],ownV=0;
-const scaleOf=r=>(r.vu??(r.unit==="ft"?.3048:1))*FT;
-$("tf").addEventListener("change",async e=>{
-  const bad=[],take=async f=>{
-    try{
-      if(/\.zip$/i.test(f.name)){
-        const o=await unzip(new Uint8Array(await f.arrayBuffer()),n=>/\.(tiff?|hgt|dt[0-2])$/i.test(n));
-        if(!Object.keys(o).length)throw new Error("has no terrain files in it");
-        for(const [n,b] of Object.entries(o))await take(new File([b],n));return;
-      }
-      const r=await (/\.hgt$/i.test(f.name)?openHGT:/\.dt[0-2]$/i.test(f.name)?openDTED:openTIFF)(f);
-      const c=[[0,0],[r.w-1,0],[0,r.h-1],[r.w-1,r.h-1]].map(p=>r.toLL(...p)),m=[r.w/2,r.h/2],a=r.toLL(...m),b=r.toLL(m[0]+1,m[1]),q=r.toLL(m[0],m[1]+1),ll=p=>({lon:p[0],lat:p[1]});
-      r.box=[Math.min(...c.map(p=>p[0])),Math.min(...c.map(p=>p[1])),Math.max(...c.map(p=>p[0])),Math.max(...c.map(p=>p[1]))];
-      r.res=Math.max(between(ll(a),ll(b)).m,between(ll(a),ll(q)).m);r.unit=$("tu").value;
-      if(!r.box.every(Number.isFinite)||Math.abs(r.box[1])>90||Math.abs(r.box[3])>90)throw new Error("has positions that make no sense");
-      rasters=rasters.filter(x=>x.name!==r.name);rasters.push(r);
-    }catch(x){bad.push(`${f.name} ${x.message}`)}
-  };
-  for(const f of [...e.target.files])await take(f);
-  e.target.value="";
-  if(rasters.length){$("tOwn").disabled=false;$("tOwn").checked=true}
-  ownV++;showTerrain(bad);stale();
-});
-$("tDel").onclick=()=>{rasters=[];ownV++;$("tOwn").disabled=true;document.querySelector("[name=t][value=auto]").checked=true;showTerrain([]);stale()};
-$("tu").onchange=()=>{for(const r of rasters)r.unit=$("tu").value;ownV++;showTerrain([]);stale()};
-document.querySelectorAll("[name=t]").forEach(x=>x.onchange=()=>stale());
-const ownMode=()=>$("tOwn").checked&&rasters.length>0;
-function showTerrain(bad){
-  const D=(v,p,n)=>`${Math.abs(v).toFixed(2)}${v<0?n:p}`;
-  $("tl").innerHTML=rasters.map(r=>`<div><b>${esc(r.name)}</b>: ${D(r.box[1],"N","S")} ${D(r.box[0],"E","W")} to ${D(r.box[3],"N","S")} ${D(r.box[2],"E","W")}, about ${r.res<10?r.res.toFixed(1):Math.round(r.res)} m, ${r.vu?(r.vu===1?"metres":"feet"):`${r.unit==="ft"?"feet":"metres"} (assumed)`}</div>`).join("")+bad.map(b=>`<div class="err">${esc(b)}</div>`).join("");
-  $("tDel").hidden=!rasters.length;
-}
-// The highest of the file's points in each grid cell; cells between coarse points are interpolated.
-async function ownGrid(g,prog){
-  const E=new Float32Array(g.W*g.H).fill(NaN),used=[];
-  const L=lonOf(g.ox,g.S),Rr=lonOf(g.ox+g.W,g.S),Tt=latOf(g.oy,g.S),Bb=latOf(g.oy+g.H,g.S);
-  const hits=rasters.filter(r=>r.box[0]<Rr&&r.box[2]>L&&r.box[1]<Tt&&r.box[3]>Bb);
-  for(const [ri,r] of hits.entries()){
-    const k=scaleOf(r);let c0=1/0,c1=-1/0,r0=1/0,r1=-1/0;
-    for(let i=0;i<=8;i++)for(const [a,b] of [[i/8,0],[i/8,1],[0,i/8],[1,i/8]]){const [c,q]=r.fromLL(L+(Rr-L)*a,Bb+(Tt-Bb)*b);c0=Math.min(c0,c);c1=Math.max(c1,c);r0=Math.min(r0,q);r1=Math.max(r1,q)}
-    c0=Math.max(0,Math.floor(c0)-3);r0=Math.max(0,Math.floor(r0)-3);c1=Math.min(r.w-1,Math.ceil(c1)+3);r1=Math.min(r.h-1,Math.ceil(r1)+3);
-    if(c1<c0||r1<r0)continue;
-    const coarse=r.res>g.cell*.6,ww=c1-c0+1,win=coarse?new Float32Array(ww*(r1-r0+1)).fill(NaN):null;
-    const bx0=Math.floor(c0/r.bw),bx1=Math.floor(c1/r.bw),by0=Math.floor(r0/r.bh),by1=Math.floor(r1/r.bh),total=(bx1-bx0+1)*(by1-by0+1);let done=0;
-    const G=(c,q)=>{const [lon,lat]=r.toLL(c,q);return [px(lon,g.S)-g.ox,py(lat,g.S)-g.oy]};
-    for(let by=by0;by<=by1;by++)for(let bx=bx0;bx<=bx1;bx++){
-      let D;try{D=await r.block(bx,by)}catch(x){throw new Error(`${r.name} ${x.message}`)}
-      const X0=bx*r.bw,Y0=by*r.bh,xa=Math.max(X0,c0),xb=Math.min(X0+r.bw-1,c1),ya=Math.max(Y0,r0),yb=Math.min(Y0+r.bh-1,r1);
-      for(let sy=ya;sy<=yb;sy+=32)for(let sx=xa;sx<=xb;sx+=32){
-        const [ax,ay]=G(sx,sy),[ex,ey]=G(sx+32,sy),[fx,fy]=G(sx,sy+32),[hx,hy]=G(sx+32,sy+32);
-        for(let y=sy;y<=Math.min(yb,sy+31);y++){const t=(y-sy)/32,lx=ax+(fx-ax)*t,ly=ay+(fy-ay)*t,dx=(ex+(hx-ex)*t-lx)/32,dy=(ey+(hy-ey)*t-ly)/32;
-          for(let x=sx;x<=Math.min(xb,sx+31);x++){
-            const v=D[(y-Y0)*r.bw+x-X0]*k;if(!(v>-30000))continue;
-            if(win)win[(y-r0)*ww+x-c0]=v;
-            const gx=Math.floor(lx+dx*(x-sx)),gy=Math.floor(ly+dy*(x-sx));
-            if(gx<0||gy<0||gx>=g.W||gy>=g.H)continue;
-            const i=gy*g.W+gx;if(!(E[i]>=v))E[i]=v;
-          }}
-      }
-      prog((ri+ ++done/total)/hits.length,`${r.name}: ${done} of ${total}`);
-      if(done%4===0)await frame();
-    }
-    if(win)for(let y=0;y<g.H;y++)for(let x=0;x<g.W;x++){
-      const i=y*g.W+x;if(E[i]>-30000)continue;
-      const [c,q]=r.fromLL(lonOf(g.ox+x+.5,g.S),latOf(g.oy+y+.5,g.S)),a=Math.floor(c)-c0,b=Math.floor(q)-r0;
-      if(a<0||b<0||a+1>=ww||b+1>r1-r0)continue;
-      const u=c-c0-a,v=q-r0-b,o=b*ww+a;
-      E[i]=(win[o]*(1-u)+win[o+1]*u)*(1-v)+(win[o+ww]*(1-u)+win[o+ww+1]*u)*v;
-    }
-    used.push(r.name);
-  }
-  // Close one-cell seams between files that do not overlap.
-  const fill=[];
-  for(let y=1;y<g.H-1;y++)for(let x=1;x<g.W-1;x++){const i=y*g.W+x;if(E[i]>-30000)continue;
-    let n=0,m=-1/0;for(const o of [-g.W-1,-g.W,-g.W+1,-1,1,g.W-1,g.W,g.W+1])if(E[i+o]>-30000){n++;m=Math.max(m,E[i+o])}
-    if(n>=5)fill.push([i,m])}
-  for(const [i,m] of fill)E[i]=m;
-  return {E,used};
-}
-
-/* ---------- checking a circle ---------- */
-function scan(g,c){
-  const R=c.r*NM,[ax,ay,bx,by]=box(c,R+100,g.S);
-  let best=-1/0,edge=-1/0,bi=0,bj=0,missing=0,total=0;
-  for(let y=ay;y<=by;y++){
-    const lat=latOf(y+.5,g.S),my=(lat-c.lat)*mPerDeg((lat+c.lat)/2).lat,mx=mPerDeg((lat+c.lat)/2).lon*360/g.S;
-    for(let x=ax;x<=bx;x++){
-      const dx=(lonOf(x+.5,g.S)-c.lon)/360*g.S*mx;
-      const q=dx*dx+my*my;if(q>(R+mx)**2)continue; // the extra pixel round the edge can make “Verify”, never YES
-      const e=g.E[(y-g.oy)*g.W+x-g.ox];total++;
-      if(!(e>-30000))missing++;
-      else{if(e>edge)edge=e;if(q<=R*R&&e>best){best=e;bi=x;bj=y}}
-    }
-  }
-  if(best===-1/0)return {missing,total};
-  const at={lat:latOf(bj+.5,g.S),lon:lonOf(bi+.5,g.S)},d=between(c,at);
-  return {missing,total,edge,elev:best,...at,dist:d.m/NM,brg:d.brg};
-}
-const elevAt=(g,q)=>{const x=Math.floor(px(q.lon,g.S))-g.ox,y=Math.floor(py(q.lat,g.S))-g.oy;return x<0||y<0||x>=g.W||y>=g.H?NaN:g.E[y*g.W+x]};
-function verdict(r,limit,t,g){
-  const why=[],diff=v=>v>limit?`${fmt(Math.max(1,v-limit))} ft above the floor`:`${fmt(limit-v)} ft below the floor`,near=limit-MARGIN;
-  const main=r.main??r.elev; // what the named source itself shows, without anything filled in from the second source
-  if(main>limit)return {v:"YES",why:[`${t.name} shows ${fmt(main)} ft, ${diff(main)}${main===r.elev?`, at ${where(r)}`:""}.`]};
-  if(r.missing||r.elev===undefined)return {v:"INCOMPLETE",why:[`${t.name}: no elevation data for ${r.elev===undefined?"any":Math.min(99,Math.max(1,Math.round(r.missing/r.total*100)))+"%"} of the circle.${r.cross?.elev>near?` ${t.second} (the second source) shows ${fmt(r.cross.elev)} ft, ${diff(r.cross.elev)}.`:""}`]};
-  if(main>near)why.push(`The highest terrain in the circle is ${fmt(main)} ft at ${where(r)}: ${diff(main)}, inside the ${MARGIN} ft margin.`);
-  else if(r.elev>near)why.push(`${t.name} has no data for part of the circle. ${t.second} fills it in with ${fmt(r.elev)} ft at ${where(r)}, ${diff(r.elev)}.`);
-  if(r.edge>near&&r.edge>r.elev)why.push(`Right at the circle's edge, within one data pixel (about ${fmt(g.cell*FT)} ft) outside it, terrain is ${fmt(r.edge)} ft: ${diff(r.edge)}.`);
-  const c=r.cross;
-  if(c?.elev>near){const h=elevAt(g,c);why.push(`${t.second} (the second source) shows ${fmt(c.elev)} ft, ${diff(c.elev)}, at ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} (${where(c)}). ${t.name} shows ${h>-30000?fmt(h)+" ft":"nothing"} there. Look at that point in Google Earth.`)}
-  else if(c?.edge>near)why.push(`${t.second} (the second source) shows ${fmt(c.edge)} ft right at the circle's edge, ${diff(c.edge)}.`);
-  if(why.length)return {v:"CLOSE",why};
-  return {v:"NO",why:[`The highest terrain is ${fmt(main)} ft at ${where(r)}, ${diff(main)}.`]};
-}
-const WORD={YES:"YES",CLOSE:"Verify",NO:"No",INCOMPLETE:"Incomplete"};
-const worst=l=>["YES","INCOMPLETE","CLOSE","NO"].find(v=>l.includes(v))||"INCOMPLETE";
-
-/* ---------- one airport ---------- */
-function settings(){
-  const c={afe:num($("afe").value),rr:num($("rr").value),ar:num($("ar").value)};
-  if(!(c.afe>0&&c.rr>0&&c.ar>0))throw new Error("Height and radii must be positive numbers");
-  return c;
-}
-let cards=[],stopped=false,running=false;
-function card(ap,cfg){
-  const el=document.createElement("section");el.className="card";el.id="ap-"+ap.code;$("out").append(el);
-  const limit=ap.elev+cfg.afe,me={ap,cfg,limit,el,info:null,busy:false,ok:Number.isFinite(limit),check,reset,rules};
-  let canvas=null,Z=null,view=null;
-  for(const p of ap.pts)p.r=p.kind==="apt"?cfg.ar:cfg.rr;
-  function rules(){
-    const of=k=>ap.pts.filter(p=>p.kind===k).map(p=>p.v);
-    return [worst([...of("rwy"),...(ap.gap?["INCOMPLETE"]:[])]),worst(of("apt"))];
-  }
-  function reset(){if(me.info){me.info=null;canvas=null;for(const p of ap.pts){delete p.res;delete p.v;delete p.why}draw()}else if(!me.busy)draw()}
-  function draw(){
-    const t=me.info,R=t&&rules();
-    const plan=ownMode()?`your terrain files (${rasters.map(r=>r.name).join(", ")})`:ap.us?"USGS 3DEP, cross-checked with AWS Terrain Tiles":"AWS Terrain Tiles";
-    el.innerHTML=`<div class="head"><div><h2>${esc(ap.code)} <span style="font-weight:400">${esc(ap.name)}</span></h2>
-      <p style="margin:0">Field elevation ${Number.isFinite(ap.elev)?`<b>${+ap.elev.toFixed(1)} ft</b>, floor at <b>${+limit.toFixed(1)} ft MSL</b>`:"missing"} <span class="mute">${esc(ap.elevSrc)}</span></p>
-      <p class="mute" style="margin:0"><b>Airport data:</b> ${esc(ap.source)}</p>
-      <p class="mute" style="margin:0"><b>Terrain:</b> ${t?esc(t.text):`not checked yet. Will use ${esc(plan)}.`}</p></div>
-      <div class="row" style="align-items:flex-start"><button type="button" data-a="kml" class="primary" ${me.ok?"":"disabled"}>Download KML</button><button type="button" data-a="elev" ${me.ok&&!me.busy?"":"disabled"}>${t?"Check again":"Check terrain"}</button></div></div>
-    <div data-p ${me.busy?"":"hidden"}><progress max="100" value="0" aria-label="Progress"></progress><span class="mute"></span></div>
-    ${ap.checks.length?`<ul class="warn">${ap.checks.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:""}
-    ${t?`<div class="rules"><div class="rule ${R[0]}">Terrain above ${fmt(cfg.afe)} ft AFE within ${cfg.rr} NM of a runway end?<b>${WORD[R[0]]}</b>${ap.gap?'<span class="mute">A runway end is missing.</span>':""}</div>
-      <div class="rule ${R[1]}">Terrain above ${fmt(cfg.afe)} ft AFE within ${cfg.ar} NM of the airport?<b>${WORD[R[1]]}</b></div></div>`:""}
-    <div class="scroll"><table><thead><tr><th>Circle</th><th>Radius</th><th>Latitude</th><th>Longitude</th><th>Position source</th>${t?`<th>Highest (ft MSL)</th>${t.second?"<th>2nd source</th>":""}<th>AFE</th><th>Where</th><th>Penetrates?</th>`:""}</tr></thead><tbody>
-    ${ap.pts.map(p=>{const r=p.res,h=r&&r.elev!==undefined;return `<tr><td><b>${esc(p.label)}</b></td><td>${p.r} NM</td><td>${p.lat.toFixed(7)}</td><td>${p.lon.toFixed(7)}</td><td class="mute">${esc(p.src)||"not given"}</td>
-      ${t?`<td>${h?fmt(r.elev):"–"}</td>${t.second?`<td>${r.cross?.elev!==undefined?fmt(r.cross.elev):"–"}</td>`:""}<td>${h?(r.elev>=ap.elev?"+":"")+fmt(r.elev-ap.elev):"–"}</td><td>${h?where(r):"–"}</td><td class="v ${p.v}">${WORD[p.v]}</td>`:""}</tr>`}).join("")}
-    </tbody></table></div>
-    ${t?`<div class="detail"><div><h3>Why</h3><ul class="why">${ap.pts.map(p=>p.why.map(w=>`<li><b>${esc(p.label)}</b> <span class="v ${p.v}">${WORD[p.v]}</span>: ${esc(w)}</li>`).join("")).join("")}</ul>
-      ${t.notes.map(n=>`<p class="warn">${esc(n)}</p>`).join("")}</div>
-      <div data-m><p class="mute" data-hover>Red is above the floor, amber is within ${MARGIN} ft of it. Point at the map for elevation.</p></div></div>`:""}`;
-    if(t&&canvas){el.querySelector("[data-m]").prepend(canvas);
-      canvas.onpointermove=e=>{const b=canvas.getBoundingClientRect(),N=800,X=Math.floor((e.clientX-b.left)/b.width*N),Y=Math.floor((e.clientY-b.top)/b.height*N),v=Z[Y*N+X],q=view(X+.5,Y+.5);
-        if(v>-30000)el.querySelector("[data-hover]").textContent=`${q.lat.toFixed(5)}, ${q.lon.toFixed(5)}: ${fmt(v)} ft MSL, ${fmt(v-ap.elev)} ft AFE`}}
-    summary();
-  }
-  function prog(f,text){const b=el.querySelector("[data-p]");if(!b)return;b.hidden=false;b.firstElementChild.value=f*100;b.lastElementChild.textContent=`${Math.round(f*100)}% ${text}`;me.frac=f;me.onprog?.(f)}
-  async function check(){
-    if(me.busy||!me.ok)return;
-    me.busy=true;me.info=null;canvas=null;draw();prog(0,"Starting");
-    const mine=ownMode(),v0=ownV,part=(a,b)=>(f,t)=>prog(a+(b-a)*f,t);
-    try{
-      const g0=gridFor(ap.pts),notes=[];let g,t,second=null,raw=null;
-      const aws=await tilesGrid(g0,part(0,mine||ap.us?.25:.85));
-      const when=new Date().toISOString().slice(0,16)+"Z",grid=`read on a ${g0.cell.toFixed(0)} m grid, ${when}`;
-      if(mine){
-        const o=await ownGrid(g0,part(.25,.85));g={...g0,E:o.E};second=aws.got?aws:null;
-        t={name:"Your terrain file",second:second?"AWS Terrain Tiles":null,text:`your files: ${o.used.join(", ")||"none cover this airport"}; highest point per grid cell, ${grid}. ${second?"Cross-checked with AWS Terrain Tiles.":"Not cross-checked: no connection to a second source."}`};
-        if(rasters.some(r=>o.used.includes(r.name)&&r.vu==null))notes.push("A terrain file does not state its height units, so the units chosen at the top were assumed.");
-      }else if(ap.us){
-        // Any pixel USGS lacks (a failed request, or past the border) falls back to the tiles.
-        const u=await usgsGrid(g0,part(.25,.85)),e=u.slice();let filled=0;
-        for(let i=0;i<e.length;i++)if(!(Math.abs(e[i])<21000)){u[i]=NaN;e[i]=aws.E[i];filled++}
-        g={...g0,E:e};second=aws.got?aws:null;raw={...g0,E:u};filled/=e.length;
-        t={name:"USGS 3DEP",second:second?"AWS Terrain Tiles":null,text:`USGS 3DEP bare-earth elevation (live service), ${grid}. ${second?"Cross-checked with AWS Terrain Tiles.":"Not cross-checked: the second source could not be reached."}`};
-        if(filled>.001)notes.push(`USGS had no data for ${filled<.01?"under 1":Math.round(filled*100)}% of the area, so AWS Terrain Tiles were used there. Check again to retry.`);
-      }else{
-        g=aws;t={name:"AWS Terrain Tiles",second:null,text:`AWS Terrain Tiles (SRTM and national models), ${grid}. Not cross-checked.`};
-        notes.push("Outside the US this is a screening aid: the public tiles can be coarse. Add your own terrain file for a better source.");
-      }
-      if(second&&ap.pts.some(p=>scan(second,p).missing))notes.push("The second source did not cover everything, so the cross-check is partial.");
-      for(const [i,p] of ap.pts.entries()){
-        p.res=scan(g,p);if(second)p.res.cross=scan(second,p);if(raw)p.res.main=scan(raw,p).elev??-Infinity;
-        Object.assign(p,verdict(p.res,limit,t,g));prog(.85+.07*(i+1)/ap.pts.length,"Checking circles");await frame();
-      }
-      await map(g,part(.92,1));
-      if(v0!==ownV||mine!==ownMode())throw new Error("the terrain source changed during the check. Check again");
-      prog(1,"Done");await frame();
-      me.info={...t,notes,when};me.busy=false;draw();
-    }catch(e){me.busy=false;canvas=null;for(const p of ap.pts){delete p.res;delete p.v;delete p.why}draw();status(`${ap.code}: ${e.message}`,true)}
-  }
-  async function map(g,pr){
-    const N=800,cv=document.createElement("canvas");cv.width=cv.height=N;cv.setAttribute("role","img");cv.setAttribute("aria-label",`Terrain map of ${ap.code}`);
-    const ctx=cv.getContext("2d"),c=ap.pts[0],d=mPerDeg(c.lat),M=Math.max(...ap.pts.map(p=>between(c,p).m+p.r*NM))*1.04;
-    view=(X,Y)=>({lon:c.lon+(X/N*2-1)*M/d.lon,lat:c.lat-(Y/N*2-1)*M/d.lat});
-    const im=ctx.createImageData(N,N),s=2*M/N*FT;Z=new Float32Array(N*N);
-    for(let y=0;y<N;y++){for(let x=0;x<N;x++)Z[y*N+x]=elevAt(g,view(x+.5,y+.5));if(y%100===99){pr(.5*y/N,"Drawing map");await frame()}}
-    for(let y=0;y<N;y++){
-      for(let x=0;x<N;x++){
-        const i=y*N+x,e=Z[i],gx=(Z[i+(x<N-1?1:0)]-Z[i-(x?1:0)])/(2*s),gy=(Z[i+(y<N-1?N:0)]-Z[i-(y?N:0)])/(2*s);
-        const k=Math.max(.25,Math.min(1,(.72+(gx+gy)*.45)/Math.sqrt(1+gx*gx+gy*gy)||.72))*255;
-        im.data.set([...(!(e>-30000)?[200,200,215]:e>limit?[k,k*.35,k*.32]:e>limit-MARGIN?[k,k*.75,k*.3]:[k*.93,k*.96,k*.92]),255],i*4);
-      }
-      if(y%100===99){pr(.5+.5*y/N,"Drawing map");await frame()}
-    }
-    ctx.putImageData(im,0,0);ctx.font="600 20px Segoe UI,sans-serif";ctx.lineJoin="round";
-    const XY=p=>[((p.lon-c.lon)*d.lon/M+1)*N/2,(1-(p.lat-c.lat)*d.lat/M)*N/2];
-    const text=(t,x,y)=>{ctx.lineWidth=4;ctx.strokeStyle="#fff";ctx.strokeText(t,x,y);ctx.fillStyle="#0b2540";ctx.fillText(t,x,y)};
-    for(const [w,col] of [[7,"#fff"],[4,"#0b2540"]])for(const l of ap.lines){ctx.beginPath();ctx.moveTo(...XY(l.a));ctx.lineTo(...XY(l.b));ctx.lineWidth=w;ctx.strokeStyle=col;ctx.stroke()}
-    for(const p of ap.pts){const [x,y]=XY(p);
-      ctx.beginPath();ctx.arc(x,y,p.r*NM/M*N/2,0,7);ctx.lineWidth=3;ctx.strokeStyle=p.kind==="apt"?"#0b2540":"#1464b4";ctx.stroke();
-      if(p.kind==="rwy")text(p.label.replace(/^RWY /,""),x+7,y-5);
-      ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fillStyle="#0b2540";ctx.fill()}
-    if(c.res.elev!==undefined){const [x,y]=XY(c.res);ctx.beginPath();ctx.moveTo(x,y-9);ctx.lineTo(x+9,y+7);ctx.lineTo(x-9,y+7);ctx.closePath();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#0b2540";ctx.fill();
-      ctx.textAlign=x>N*.8?"right":"left";text(fmt(c.res.elev),x+(x>N*.8?-13:13),y+7);ctx.textAlign="left"}
-    canvas=cv;
-  }
-  el.addEventListener("click",e=>{const a=e.target.dataset?.a;
-    if(a==="kml")save(kmlName(me),new Blob([kml(me)],{type:"application/vnd.google-earth.kml+xml"}));
-    if(a==="elev")check()});
-  cards.push(me);draw();
-}
-
-/* ---------- KML ---------- */
-const kmlName=m=>`${m.ap.code}_floor_${m.ap.mine?"own":"NASR_"+faa.cycle}.kml`.replace(/[^\w.-]+/g,"_");
-// Each disk is built from small cells, so it follows the Earth's curve. One flat 5 NM polygon can sag about 22 ft in the middle.
-function kml({ap,limit,cfg,info}){
-  const alt=(limit/FT).toFixed(2);
-  const pt=(c,m,deg)=>{const q=move(c,m,deg);return `${q.lon.toFixed(7)},${q.lat.toFixed(7)},${alt}`};
-  const disk=p=>{
-    const R=p.r*NM,n=Math.max(1,Math.ceil(p.r)),st=5;let g="";
-    for(let k=0;k<n;k++)for(let a=0;a<360;a+=st){
-      const r0=R*k/n,r1=R*(k+1)/n,o=pt(p,r1,a),q=pt(p,r1,a+st),i=pt(p,r0,a),j=pt(p,r0,a+st);
-      g+=`<Polygon><altitudeMode>absolute</altitudeMode><outerBoundaryIs><LinearRing><coordinates>${(k?[i,j,q,o,i]:[i,q,o,i]).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon>`}
-    const ring=[];for(let a=0;a<=360;a+=2)ring.push(pt(p,R,a%360));
-    return `<MultiGeometry>${g}<LineString><altitudeMode>absolute</altitudeMode><coordinates>${ring.join(" ")}</coordinates></LineString></MultiGeometry>`};
-  const folder=p=>`<Folder><name>${esc(p.label)}: ${p.r} NM</name><Placemark><name>${esc(p.label)} floor, ${+limit.toFixed(1)} ft MSL</name><styleUrl>#${p.kind}</styleUrl>${disk(p)}</Placemark>
-<Placemark><name>${esc(ap.code)} ${esc(p.label)}</name><description>${esc(`${p.lat.toFixed(7)}, ${p.lon.toFixed(7)}. Position source: ${p.src||"not given"}`)}</description><styleUrl>#pin</styleUrl><Point><coordinates>${p.lon.toFixed(8)},${p.lat.toFixed(8)},0</coordinates></Point></Placemark></Folder>`;
-  const style=(id,fill,line)=>`<Style id="${id}"><LineStyle><color>${line}</color><width>3</width></LineStyle><PolyStyle><color>${fill}</color><outline>0</outline></PolyStyle></Style>`;
-  const c=ap.pts[0],about=[`Airport data: ${ap.source}`,`Field elevation: ${+ap.elev.toFixed(1)} ft (${ap.elevSrc||"source not given"})`,`Floor: ${cfg.afe} ft AFE = ${+limit.toFixed(1)} ft MSL`,
-    `Circles: ${cfg.rr} NM from each runway end, ${cfg.ar} NM from the airport reference point`,`Built: ${new Date().toISOString().slice(0,16)}Z`,...ap.checks.map(x=>"CHECK: "+x),
-    ...(info?[`Terrain check: ${info.text}`,...ap.pts.map(p=>`${p.label}: ${WORD[p.v]}. ${p.why.join(" ")}`),...info.notes]:["Terrain check: not run"])].join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(ap.code)} floor, ${fmt(cfg.afe)} ft AFE</name><description>${esc(about)}</description>
-<LookAt><longitude>${c.lon}</longitude><latitude>${c.lat}</latitude><altitude>${alt}</altitude><heading>0</heading><tilt>55</tilt><range>30000</range><altitudeMode>absolute</altitudeMode></LookAt>
-${style("apt","66ffaa33","ffffaa33")}${style("rwy","6600c8ff","ff00c8ff")}<Style id="pin"><IconStyle><scale>0.8</scale></IconStyle></Style><Style id="line"><LineStyle><color>ffffffff</color><width>5</width></LineStyle></Style>
-${ap.lines.length?`<Folder><name>Runways</name>${ap.lines.map(l=>`<Placemark><name>RWY ${esc(l.id)}</name><styleUrl>#line</styleUrl><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${[l.a,l.b].map(p=>`${p.lon.toFixed(8)},${p.lat.toFixed(8)},0`).join(" ")}</coordinates></LineString></Placemark>`).join("")}</Folder>`:""}
-${ap.pts.map(folder).join("\n")}
-</Document></kml>`;
-}
-
-/* ---------- page ---------- */
-function stale(){for(const c of cards)c.reset()}
-function summary(){
-  $("bulk").hidden=!cards.length;$("csvAll").disabled=!cards.some(c=>c.info);
-  $("chkAll").disabled=running||!cards.some(c=>c.ok&&!c.info&&!c.busy);
-  $("sum").innerHTML=cards.length<2?"":`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Airport</th><th>Name</th><th>Runway ends</th><th>Airport circle</th></tr></thead><tbody>${cards.map(c=>{const R=c.info&&c.rules(),s=v=>R?`<span class="v ${v}">${WORD[v]}</span>`:`<span class="mute">${c.busy?"checking…":c.ok?"not checked":"no elevation"}</span>`;
-    return `<tr><td><a href="#ap-${esc(c.ap.code)}"><b>${esc(c.ap.code)}</b></a></td><td>${esc(c.ap.name)}</td><td>${s(R?.[0])}</td><td>${s(R?.[1])}</td></tr>`}).join("")}</tbody></table></div>`;
-}
-$("f").addEventListener("submit",e=>{
-  e.preventDefault();stopped=true;$("out").innerHTML="";cards=[];const errs=[];
-  const codes=[...new Set($("icao").value.toUpperCase().match(/[A-Z0-9]{3,}/g)||[])];
-  try{
-    const cfg=settings();if(!codes.length)errs.push("Enter an airport");
-    for(const c of codes)try{
-      const n=faa&&Object.hasOwn(faa.by,c)?faa.by[c]:null,h=own&&Object.hasOwn(own.by,c)?own.by[c]:null;
-      if(h&&!(n&&n.country==="US"))card(build(c,h,true),cfg); // the FAA wins for US airports only
-      else if(n)card(build(c,n,false),cfg);
-      else errs.push(`${c}: not in ${[faa&&"the FAA file",own&&"your file"].filter(Boolean).join(" or ")||"any loaded file"}`);
-    }catch(x){errs.push(x.message)}
-  }catch(x){errs.push(x.message)}
-  summary();status(errs.join(" · "),errs.length);
-});
-$("icao").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("f").requestSubmit()}});
-for(const i of ["afe","rr","ar"])$(i).addEventListener("change",()=>{if(cards.length)$("f").requestSubmit()});
-$("chkAll").onclick=async()=>{
-  if(running)return;
-  const todo=cards.filter(c=>c.ok&&!c.info&&!c.busy),bar=$("allP").firstElementChild,txt=$("allP").lastElementChild;
-  running=true;stopped=false;$("allP").hidden=$("stop").hidden=false;summary();let n=0,failed=0;
-  for(const c of todo){
-    if(stopped)break;
-    const show=f=>{bar.value=(n+f)/todo.length*100;txt.textContent=`${Math.round(bar.value)}% ${c.ap.code}, ${n+1} of ${todo.length}`};
-    show(0);c.onprog=show;await c.check();c.onprog=null;n++;if(!c.info)failed++;
-  }
-  running=false;$("allP").hidden=$("stop").hidden=true;
-  if(cards.includes(todo[0]))status(stopped?`Stopped after ${n} of ${todo.length}.`:`Checked ${n-failed} of ${todo.length}.${failed?" Some failed: use Check all to retry.":""}`,failed);
-  summary();
-};
-$("stop").onclick=()=>{stopped=true;$("stop").hidden=true;status("Stopping after this airport…")};
-$("kmlAll").onclick=async()=>{const l=cards.filter(c=>c.ok);if(l.length)save(`terrain_floors_${new Date().toISOString().slice(0,10)}.zip`,await zip(Object.fromEntries(l.map(c=>[kmlName(c),kml(c)]))))};
-$("csvAll").onclick=()=>{
-  const q=v=>`"${String(v??"").replace(/"/g,'""').replace(/^([=+@])/,"'$1")}"`,rows=[["Airport","Name","Circle","Radius NM","Latitude","Longitude","Position source","Field elevation ft","Floor ft MSL","Highest ft MSL","Distance NM","Bearing true","Result","Why","Airport data","Terrain","Notes"]];
-  for(const c of cards)if(c.info)for(const p of c.ap.pts){const r=p.res,h=r.elev!==undefined;
-    rows.push([c.ap.code,c.ap.name,p.label,p.r,p.lat.toFixed(7),p.lon.toFixed(7),p.src,c.ap.elev,+c.limit.toFixed(1),h?Math.round(r.elev):"",h?r.dist.toFixed(2):"",h?Math.round(r.brg):"",WORD[p.v],p.why.join(" "),c.ap.source,c.info.text,[...c.ap.checks,...c.info.notes].join(" ")])}
-  save(`terrain_results_${new Date().toISOString().slice(0,10)}.csv`,new Blob(["﻿"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv"}));
-};
-showSources();
-Promise.all([store("faa"),store("own")]).then(([a,b])=>{if(a&&!faa)faa=a;if(b&&!own)own=b;showSources();autoFAA()});
-</script></body></html>
+    <!-- Plain scripts in order, not modules: browsers block modules when the page is opened from a folder. -->
+    <script src="js/util.js"></script>
+    <script src="js/zip.js"></script>
+    <script src="js/airports.js"></script>
+    <script src="js/airport-source.js"></script>
+    <script src="js/terrain-online.js"></script>
+    <script src="js/terrain-files.js"></script>
+    <script src="js/terrain-source.js"></script>
+    <script src="js/check.js"></script>
+    <script src="js/kml.js"></script>
+    <script src="js/card.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>

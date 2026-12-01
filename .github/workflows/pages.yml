@@ -23,7 +23,9 @@ jobs:
       - name: Get the FAA airport file
         run: |
           mkdir _site
-          cp index.html terrain-check.html _site/
+          cp -r terrain-check.html css js _site/
+          # The commit id makes browsers load scripts and styles that belong together.
+          sed -E "s#(src|href)=\"((js|css)/[^\"]+)\"#\1=\"\2?v=${GITHUB_SHA::8}\"#" index.html > _site/index.html
           bash fetch-nasr.sh _site/data
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
