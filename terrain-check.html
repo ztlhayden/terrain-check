@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Airport Terrain Floor</title>
+<style>
+:root{--ink:#17212b;--mute:#5b6875;--line:#d5dce2;--bg:#f3f5f7;--card:#fff;--yes:#b3261e;--close:#8a5a00;--no:#1c6b3c;--inc:#4b5563;--accent:#1f5f99}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:24px;margin:0 0 2px}h2{font-size:19px;margin:0 0 4px}
+p{margin:0 0 8px}.mute{color:var(--mute);font-size:13px}.err{color:var(--yes)}.warn{color:var(--close)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:10px}
+label{font-size:13px;color:var(--mute);display:flex;flex-direction:column;gap:3px}
+input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid #aeb9c3;border-radius:5px;padding:6px 8px;width:100px}
+.w2{width:200px}.w3{width:270px}.up{text-transform:uppercase}
+button{font:inherit;border:1px solid var(--accent);background:#fff;color:var(--accent);border-radius:5px;padding:6px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}
+button.x{border-color:transparent;padding:2px 8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:12px;color:var(--mute);white-space:nowrap}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.v{color:var(--c);font-weight:600}
+.YES{--c:var(--yes)}.CLOSE{--c:var(--close)}.NO{--c:var(--no)}.INCOMPLETE{--c:var(--inc)}
+canvas{width:100%;max-width:420px;height:auto;border:1px solid var(--line);border-radius:5px;display:block;margin-top:12px}
+ul.checks{margin:8px 0;padding-left:20px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>Airport Terrain Floor</h1>
+<p class="mute">Builds glass-floor KML files for Google Earth from FAA NASR data, or from an airport entered by hand.</p>
+
+<section class="card">
+ <h2>FAA airport data</h2>
+ <p id="nasr"></p>
+ <div class="row"><label>Load the NASR airport file (DD_Mon_YYYY_APT_CSV.zip)<input type="file" id="zip" accept=".zip" class="w3"></label>
+ <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/" target="_blank" rel="noopener">Get it from the FAA</a></div>
+</section>
+
+<form class="card" id="f">
+ <h2>Build a KML</h2>
+ <div class="row">
+  <label>Airport (one or several)<input id="icao" class="w2 up" placeholder="KASE LOWI" autocomplete="off"></label>
+  <label>Height AFE (ft)<input id="afe" value="1000"></label>
+  <label>Runway radius (NM)<input id="rr" value="2"></label>
+  <label>Airport radius (NM)<input id="ar" value="5"></label>
+  <button class="primary" id="go">Show airport</button>
+ </div>
+ <p id="status" class="mute" style="margin:10px 0 0" role="status"></p>
+</form>
+<div id="out"></div>
+
+<section class="card">
+ <div class="head"><div><h2>Airports entered by hand</h2><p class="mute">For international airports. Kept in this browser; export the file to share or back it up.</p></div>
+ <div class="row"><button type="button" id="new">Add airport</button><button type="button" id="exp">Export</button><button type="button" id="imp">Import</button><input type="file" id="impf" accept=".json" hidden></div></div>
+ <div id="list"></div>
+ <form id="ed" hidden></form>
+</section>
+<p class="mute" style="margin-top:20px">Terrain only: towers, buildings and other obstacles are not considered. The circles are centred on the runway end (not the displaced threshold) and the airport reference point.</p>
+</main>
+<script>
+"use strict";
+const FT=3.280839895, NM=1852, $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const num=s=>String(s??"").trim()===""?NaN:Number(s);
+const status=(t,bad)=>{$("status").textContent=t;$("status").className=bad?"err":"mute"};
+const fmt=n=>Math.round(n).toLocaleString("en-US");
+const rad=Math.PI/180;
+// WGS84 metres per degree
+function mPerDeg(lat){
+  const a=6378137,e2=.00669437999,s=Math.sin(lat*rad),k=1-e2*s*s;
+  return {lat:rad*a*(1-e2)/k**1.5,lon:rad*a/Math.sqrt(k)*Math.cos(lat*rad)};
+}
+function between(a,b){ // metres and true bearing, for distances of a few NM
+  const d=mPerDeg((a.lat+b.lat)/2),n=(b.lat-a.lat)*d.lat,e=((b.lon-a.lon+540)%360-180)*d.lon;
+  return {m:Math.hypot(n,e),brg:(Math.atan2(e,n)/rad+360)%360};
+}
+function move(p,m,brg){
+  const dy=m*Math.cos(brg*rad),dx=m*Math.sin(brg*rad),lat=p.lat+dy/mPerDeg(p.lat+dy/222000).lat;
+  return {lat,lon:p.lon+dx/mPerDeg((lat+p.lat)/2).lon};
+}
+
+/* ---------- FAA NASR ---------- */
+async function inflate(u){return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer())}
+async function unzip(u,want){
+  const d=new DataView(u.buffer,u.byteOffset,u.byteLength);let e=u.length-22;
+  while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error("not a zip file");
+  const out={};let p=d.getUint32(e+16,true);
+  for(let i=d.getUint16(e+10,true);i--;){
+    if(d.getUint32(p,true)!==0x02014b50)throw new Error("damaged zip file");
+    const method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),lo=d.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl)).split("/").pop();
+    p+=46+nl+d.getUint16(p+30,true)+d.getUint16(p+32,true);
+    if(!want(name))continue;
+    const at=lo+30+d.getUint16(lo+26,true)+d.getUint16(lo+28,true),raw=u.subarray(at,at+size);
+    if(method!==0&&method!==8)throw new Error("unsupported zip compression");
+    out[name]=method?await inflate(raw):raw;
+  }
+  return out;
+}
+function csv(bytes,each){
+  const t=new TextDecoder("windows-1252").decode(bytes);let i=0,h=null,row=[];
+  const n=t.length;
+  while(i<n){
+    let c="";
+    if(t[i]==='"'){for(i++;;){const j=t.indexOf('"',i);if(j<0)throw new Error("damaged CSV");c+=t.slice(i,j);i=j+1;if(t[i]==='"'){c+='"';i++}else break}}
+    while(i<n&&t[i]!==","&&t[i]!=="\n"){const ch=t[i++];if(ch!=="\r")c+=ch}
+    row.push(c);
+    if(i>=n||t[i]==="\n"){
+      if(!h)h=row;else if(row.length===h.length)each(Object.fromEntries(h.map((k,j)=>[k,row[j]])));
+      row=[];
+    }
+    i++;
+  }
+  return h;
+}
+const need=(h,cols,f)=>{for(const c of cols)if(!h||!h.includes(c))throw new Error(`${f} has no ${c} column: the FAA layout may have changed`)};
+async function readNASR(file){
+  const want=n=>/^APT_(BASE|RWY|RWY_END)\.csv$/i.test(n);
+  let z=await unzip(new Uint8Array(await file.arrayBuffer()),n=>want(n)||/APT_CSV\.zip$/i.test(n));
+  const inner=Object.keys(z).find(n=>/\.zip$/i.test(n));
+  if(inner)z=await unzip(z[inner],want);
+  for(const f of ["APT_BASE.csv","APT_RWY.csv","APT_RWY_END.csv"])if(!z[f])throw new Error(`${f} is not in this zip. Use the APT_CSV zip from the FAA`);
+  const site={},src=(a,b)=>[a,b].filter(Boolean).join(" ");let cycle="";
+  need(csv(z["APT_BASE.csv"],r=>{
+    if(r.SITE_TYPE_CODE!=="A")return;cycle=r.EFF_DATE;
+    site[r.SITE_NO]={icao:r.ICAO_ID,id:r.ARPT_ID,name:r.ARPT_NAME,country:r.COUNTRY_CODE,status:r.ARPT_STATUS,lat:num(r.LAT_DECIMAL),lon:num(r.LONG_DECIMAL),elev:num(r.ELEV),
+      psrc:src(r.ARPT_PSN_SOURCE,r.POSITION_SRC_DATE),esrc:src(r.ARPT_ELEV_SOURCE,r.ELEVATION_SRC_DATE),rwy:{}};
+  }),["SITE_NO","SITE_TYPE_CODE","ICAO_ID","ARPT_ID","LAT_DECIMAL","LONG_DECIMAL","ELEV","EFF_DATE"],"APT_BASE");
+  need(csv(z["APT_RWY.csv"],r=>{
+    // Zero-length entries (such as 00X) are not runways; H entries are helipads.
+    const s=site[r.SITE_NO];if(s&&num(r.RWY_LEN)>0&&!/^H/.test(r.RWY_ID))s.rwy[r.RWY_ID]={len:num(r.RWY_LEN),ends:[]};
+  }),["SITE_NO","RWY_ID","RWY_LEN"],"APT_RWY");
+  need(csv(z["APT_RWY_END.csv"],r=>{
+    const w=site[r.SITE_NO]?.rwy[r.RWY_ID];
+    if(w)w.ends.push({id:r.RWY_END_ID,lat:num(r.LAT_DECIMAL),lon:num(r.LONG_DECIMAL),src:src(r.RWY_END_PSN_SOURCE,r.RWY_END_PSN_DATE)});
+  }),["SITE_NO","RWY_ID","RWY_END_ID","LAT_DECIMAL","LONG_DECIMAL"],"APT_RWY_END");
+  if(!/^\d{4}\/\d\d\/\d\d$/.test(cycle))throw new Error("no effective date in the file");
+  const by={};
+  for(const s of Object.values(site))by[s.id]=by[s.id]||s;
+  for(const s of Object.values(site))if(s.icao)by[s.icao]=s;
+  return {cycle,file:file.name,by};
+}
+// Keeps the loaded cycle between visits. If the browser refuses, the file is just loaded again next time.
+function store(val){
+  return new Promise(res=>{
+    try{const q=indexedDB.open("terrain-floor",1);
+      q.onupgradeneeded=()=>q.result.createObjectStore("k");q.onerror=()=>res(null);
+      q.onsuccess=()=>{const t=q.result.transaction("k",val?"readwrite":"readonly").objectStore("k"),r=val?t.put(val,"nasr"):t.get("nasr");r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)};
+    }catch{res(null)}
+  });
+}
+let nasr=null;
+const DAY=864e5,eff=()=>new Date(nasr.cycle.replace(/\//g,"-")+"T09:01:00Z").getTime();
+function nasrState(){
+  if(!nasr)return {cls:"warn",t:"No NASR file loaded yet."};
+  const s=eff(),e=s+28*DAY,end=new Date(e).toISOString().slice(0,10);
+  if(Date.now()<s)return {cls:"warn",t:`NASR cycle ${nasr.cycle} is not effective yet.`};
+  if(Date.now()>=e)return {cls:"err",t:`NASR cycle ${nasr.cycle} expired on ${end}. Load the current file.`};
+  return {cls:"",t:`NASR cycle ${nasr.cycle}, good until ${end}.`};
+}
+function showNasr(){const s=nasrState();$("nasr").textContent=s.t+(nasr?` (${nasr.file})`:"");$("nasr").className=s.cls}
+$("zip").addEventListener("change",async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $("nasr").textContent="Reading…";$("nasr").className="mute";
+  try{nasr=await readNASR(f);showNasr();store(nasr)}catch(x){$("nasr").textContent=`Could not read ${f.name}: ${x.message}`;$("nasr").className="err"}
+});
+function fromNASR(code,s){
+  const ap={code,name:s.name,us:s.country==="US",elev:s.elev,checks:[],pts:[{label:"Airport",kind:"apt",lat:s.lat,lon:s.lon,src:s.psrc}]};
+  ap.source=`FAA NASR, cycle ${nasr.cycle}`;ap.elevSrc=s.esrc;
+  const st=nasrState();if(st.cls)ap.checks.push(st.t);
+  if(s.status!=="O")ap.checks.push("NASR lists this airport as closed.");
+  if(!ap.us)ap.checks.push(`This airport is in country ${s.country}. The FAA is not its data authority: consider entering it by hand from the national source.`);
+  for(const [id,w] of Object.entries(s.rwy)){
+    const good=w.ends.filter(e=>Number.isFinite(e.lat)&&Number.isFinite(e.lon));
+    if(good.length<w.ends.length||!w.ends.length)ap.checks.push(`Runway ${id}: NASR is missing the position of an end, so that circle is not drawn.`);
+    for(const e of good)ap.pts.push({label:"RWY "+e.id,kind:"rwy",lat:e.lat,lon:e.lon,src:e.src});
+    if(good.length===2&&w.ends.length===2)ap.checks.push(...runwayChecks(id,good[0],good[1],w.len,0));
+  }
+  return common(ap);
+}
+
+/* ---------- checks shared by both sources ---------- */
+function runwayChecks(id,a,b,lenFt,slackFt){
+  const r=[],g=between(a,b),L=g.m*FT;
+  if(lenFt>0&&Math.abs(L-lenFt)>Math.max(50,lenFt*.01)+slackFt)r.push(`Runway ${id}: the ends are ${fmt(L)} ft apart but the published length is ${fmt(lenFt)} ft.`);
+  const m=/^(\d{1,2})(?!\d)/.exec(a.id||"");
+  if(m&&+m[1]>=1&&+m[1]<=36){const diff=Math.abs((g.brg-m[1]*10+540)%360-180);
+    if(diff>35)r.push(`Runway ${id}: the true bearing from ${a.id} is ${Math.round(g.brg)}°. Check the ends are not swapped.`)}
+  return r;
+}
+function common(ap){
+  const c=ap.pts[0];
+  if(!Number.isFinite(ap.elev))ap.checks.push("The field elevation is missing.");
+  else if(ap.elev<-1500||ap.elev>16000)ap.checks.push(`Field elevation ${fmt(ap.elev)} ft is out of range.`);
+  for(const p of ap.pts){const d=between(c,p).m/NM;if(d>3)ap.checks.push(`${p.label} is ${d.toFixed(1)} NM from the airport reference point.`)}
+  if(ap.pts.length<2)ap.checks.push("No runway ends.");
+  return ap;
+}
+
+/* ---------- airports entered by hand ---------- */
+// One field for a position. Accepts N47 15.6 E011 20.6, N47 15 36.5 E011 20 36.2, or decimal degrees with a comma.
+function angle(s,max){
+  const t=s.trim().replace(/[°º'′’"″”:]/g," ").trim().split(/\s+/);
+  if(!t.length||t.length>3||t.some((x,i)=>!(i<t.length-1?/^\d+$/:/^\d+(\.\d+)?$/).test(x)))return null;
+  const v=t.map(Number);if(v[0]>max||v[1]>=60||v[2]>=60)return null;
+  const dec=(t.at(-1).split(".")[1]||"").length;
+  const deg=v[0]+(v[1]||0)/60+(v[2]||0)/3600;
+  return deg<=max?{deg,res:10**-dec/60**(t.length-1)}:null;   // res: size of the last digit, in degrees
+}
+function position(s){
+  s=String(s||"").trim().toUpperCase();let m,a,b;
+  if(m=/^([NS])\s*([^NSEW]+?)[\s,]*([EW])\s*([^NSEW]+)$/.exec(s)){a=angle(m[2],90);b=angle(m[4],180);if(!a||!b)return null;
+    return {lat:m[1]==="S"?-a.deg:a.deg,lon:m[3]==="W"?-b.deg:b.deg,res:Math.max(a.res,b.res)}}
+  if(m=/^([^NSEW]+?)\s*([NS])[\s,]*([^NSEW]+?)\s*([EW])$/.exec(s)){a=angle(m[1],90);b=angle(m[3],180);if(!a||!b)return null;
+    return {lat:m[2]==="S"?-a.deg:a.deg,lon:m[4]==="W"?-b.deg:b.deg,res:Math.max(a.res,b.res)}}
+  if(m=/^([+-]?\d+\.\d+)\s*,\s*([+-]?\d+\.\d+)$/.exec(s)){const la=+m[1],lo=+m[2];
+    if(Math.abs(la)>90||Math.abs(lo)>180)return null;return {lat:la,lon:lo,res:10**-Math.min(m[1].split(".")[1].length,m[2].split(".")[1].length)}}
+  return null;
+}
+let hand={};try{hand=JSON.parse(localStorage.getItem("terrain-floor-airports")||"{}")}catch{}
+function saveHand(){try{localStorage.setItem("terrain-floor-airports",JSON.stringify(hand))}catch{status("This browser will not keep hand-entered airports. Use Export.",true)}showHand()}
+function fromHand(h){
+  const k=h.unit==="m"?FT:1,arp=position(h.arp);
+  const ap={code:h.code,name:h.name,us:false,hand:true,elev:num(h.elev)*k,checks:[],pts:[{label:"Airport",kind:"apt",lat:arp.lat,lon:arp.lon,src:h.arp}]};
+  ap.source=`${h.source}, ${h.rev}. Entered by ${h.by}; ${h.chk?"checked by "+h.chk:"NOT CHECKED"}`;ap.elevSrc=`${h.elev} ${h.unit}`;
+  if(!h.chk)ap.checks.push("No second person has checked this entry.");
+  let worstRes=arp.res;
+  for(const r of h.rwys){
+    const A=position(r.a),B=position(r.b),da=num(r.da)*k||0,db=num(r.db)*k||0,[ia,ib]=r.id.split("/");
+    const g=between(A,B),a={...move(A,da/FT,g.brg+180),id:ia},b={...move(B,db/FT,g.brg),id:ib};
+    worstRes=Math.max(worstRes,A.res,B.res);
+    ap.pts.push({label:"RWY "+ia,kind:"rwy",lat:a.lat,lon:a.lon,src:r.a+(da?`, moved back ${fmt(da)} ft from the threshold`:"")});
+    ap.pts.push({label:"RWY "+ib,kind:"rwy",lat:b.lat,lon:b.lon,src:r.b+(db?`, moved back ${fmt(db)} ft from the threshold`:"")});
+    ap.checks.push(...runwayChecks(r.id,a,b,num(r.len)*k,(A.res+B.res)/2*111320*FT));
+  }
+  const off=worstRes/2*111320*FT;
+  if(off>100)ap.checks.push(`A position is only given to about ±${fmt(off)} ft (${(off/6076.1).toFixed(2)} NM). Treat terrain near the circle's edge as inside it.`);
+  return common(ap);
+}
+function validate(h){
+  const e=[];
+  if(!/^[A-Z0-9]{3,4}$/.test(h.code))e.push("ICAO code must be 3 or 4 letters or digits");
+  for(const [k,n] of [["source","Source"],["rev","Revision or date"],["by","Entered by"]])if(!h[k])e.push(`${n} is required`);
+  if(!Number.isFinite(num(h.elev)))e.push("Field elevation must be a number");
+  if(!position(h.arp))e.push("Airport position was not understood");
+  if(!h.rwys.length)e.push("Add at least one runway");
+  const desig=/^\d{2}[LRCTGW]?\/\d{2}[LRCTGW]?$/;
+  h.rwys.forEach((r,i)=>{const n=`Runway ${r.id||i+1}`;
+    if(!desig.test(r.id))e.push(`${n}: write both ends, such as 08/26`);
+    if(!position(r.a)||!position(r.b))e.push(`${n}: a position was not understood`);
+    if(!(num(r.len)>0))e.push(`${n}: published length is required (it is used to check the positions)`);
+    for(const d of [r.da,r.db])if(d!==""&&!(num(d)>=0))e.push(`${n}: displacement must be a number`)});
+  return e;
+}
+function showHand(){
+  const k=Object.keys(hand).sort();
+  $("list").innerHTML=k.length?`<div class="scroll"><table><thead><tr><th>ICAO</th><th>Name</th><th>Source</th><th>Checked by</th><th></th></tr></thead><tbody>${k.map(c=>`<tr><td><b>${esc(c)}</b></td><td>${esc(hand[c].name)}</td><td>${esc(hand[c].source)}, ${esc(hand[c].rev)}</td><td>${esc(hand[c].chk)||'<span class="warn">not checked</span>'}</td><td><button type="button" data-o="${esc(c)}">Show</button> <button type="button" data-e="${esc(c)}">Edit</button> <button type="button" class="x" data-d="${esc(c)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:'<p class="mute">None yet.</p>';
+}
+$("list").addEventListener("click",e=>{const d=e.target.dataset;
+  if(d.o){$("icao").value=d.o;$("f").requestSubmit()}
+  if(d.e)edit(hand[d.e]);
+  if(d.d&&confirm(`Delete ${d.d}?`)){delete hand[d.d];saveHand()}});
+const blankRwy=()=>({id:"",len:"",a:"",da:"",b:"",db:""});
+let was=null;
+function edit(h){was=h?JSON.stringify(h):null;form(h?JSON.parse(was):{code:"",name:"",elev:"",unit:"ft",arp:"",source:"Jeppesen",rev:"",by:"",chk:"",rwys:[blankRwy()]});$("ed").scrollIntoView({behavior:"smooth"})}
+function form(h,errs=[]){
+  const f=$("ed"),I=(k,l,c="",p="")=>`<label>${l}<input data-k="${k}" class="${c}" value="${esc(h[k])}" placeholder="${p}"></label>`;
+  const R=(i,k,l,c="",p="")=>`<label>${l}<input data-r="${i}" data-k="${k}" class="${c}" value="${esc(h.rwys[i][k])}" placeholder="${p}"></label>`;
+  f.hidden=false;
+  f.innerHTML=`<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><div class="row">${I("code","ICAO","up","LOWI")}${I("name","Name","w2")}${I("elev","Field elevation")}
+    <label>Units (elevation, lengths)<select data-k="unit"><option${h.unit==="ft"?" selected":""}>ft</option><option${h.unit==="m"?" selected":""}>m</option></select></label>
+    ${I("arp","Airport reference point","w3 up","N47 15.6 E011 20.6")}</div>
+   <div class="row" style="margin-top:10px">${I("source","Source","w2")}${I("rev","Revision or date","","14 Nov 2026")}${I("by","Entered by")}${I("chk","Checked by")}</div>
+   <p class="mute" style="margin-top:12px">Positions: N47 15.6 E011 20.6, or with seconds N47 15 36.5 E011 20 36.2, or 47.26, 11.34. Use the most digits your source gives: 0.1 minute is only good to about ±300 ft. If the position is a displaced threshold, enter the displacement and the circle moves back to the runway end. Leave it empty if the position is already the runway end.</p>
+   ${h.rwys.map((_,i)=>`<div class="row" style="margin-top:10px">${R(i,"id","Runway","up","08/26")}${R(i,"len","Published length")}${R(i,"a","First end position","w3 up")}${R(i,"da","Displaced by")}${R(i,"b","Second end position","w3 up")}${R(i,"db","Displaced by")}<button type="button" class="x" data-rm="${i}">Remove</button></div>`).join("")}
+   ${errs.length?`<ul class="checks err">${errs.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+   <div class="row" style="margin-top:12px"><button type="button" data-add>Add runway</button><button class="primary">Save airport</button><button type="button" data-cancel>Cancel</button></div>`;
+  const read=()=>{f.querySelectorAll("[data-k]").forEach(x=>{const v=x.value.trim(),up=x.classList.contains("up")?v.toUpperCase():v;if(x.dataset.r!==undefined)h.rwys[x.dataset.r][x.dataset.k]=up;else h[x.dataset.k]=up});return h};
+  f.onclick=e=>{const d=e.target.dataset;
+    if("add" in d){read().rwys.push(blankRwy());form(h)}
+    else if("rm" in d){read().rwys.splice(+d.rm,1);form(h)}
+    else if("cancel" in d)f.hidden=true};
+  f.onsubmit=e=>{e.preventDefault();read();const er=validate(h),old=was&&JSON.parse(was);
+    // A change to the data cancels the earlier check, unless a new check is entered with it.
+    if(!er.length&&old&&old.chk&&old.chk===h.chk&&JSON.stringify({...old,chk:""})!==JSON.stringify({...h,chk:""})){h.chk="";return form(h,["The data changed, so “Checked by” was cleared. Enter it again once the change is checked, or save without it."]),void(was=JSON.stringify({...old,chk:""}))}
+    if(er.length)return form(h,er);
+    if(hand[h.code]&&(!old||old.code!==h.code)&&!confirm(`Replace the saved ${h.code}?`))return;
+    if(old&&old.code!==h.code)delete hand[old.code];
+    hand[h.code]=h;f.hidden=true;saveHand();$("icao").value=h.code;$("f").requestSubmit()};
+}
+$("new").onclick=()=>edit(null);
+function save(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$("exp").onclick=()=>save("terrain-airports.json",JSON.stringify(hand,null,1),"application/json");
+$("imp").onclick=()=>$("impf").click();
+$("impf").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const j=JSON.parse(await f.text()),bad=[];let n=0;
+    for(const h of Object.values(j)){
+      const s=k=>String(h?.[k]??"").trim(),c={rwys:(Array.isArray(h?.rwys)?h.rwys:[]).map(r=>Object.fromEntries(Object.keys(blankRwy()).map(k=>[k,String(r?.[k]??"").trim()])))};
+      for(const k of ["code","name","elev","unit","arp","source","rev","by","chk"])c[k]=s(k);
+      if(!["ft","m"].includes(c.unit)||validate(c).length){bad.push(c.code||"?");continue}
+      if(hand[c.code]&&JSON.stringify(hand[c.code])!==JSON.stringify(c)&&!confirm(`Replace your saved ${c.code} with the imported one?`))continue;
+      hand[c.code]=c;n++}
+    saveHand();status(`Imported ${n}`+(bad.length?`; not valid: ${bad.join(", ")}`:""),bad.length)}
+  catch(x){status("Could not import: "+x.message,true)}
+};
+
+/* ---------- optional elevation check ---------- */
+// Decoded by hand rather than through a canvas: privacy settings in some browsers add noise to canvas reads.
+async function decodePNG(buf){
+  const d=new DataView(buf),u=new Uint8Array(buf),idat=[];let p=8,w,h,ct;
+  while(p<u.length){
+    const len=d.getUint32(p),type=String.fromCharCode(...u.subarray(p+4,p+8)),at=p+8;
+    if(type==="IHDR"){w=d.getUint32(at);h=d.getUint32(at+4);ct=u[at+9];
+      if(u[at+8]!==8||(ct!==2&&ct!==6)||u[at+12])throw new Error("unexpected elevation tile format")}
+    else if(type==="IDAT")idat.push(u.subarray(at,at+len));
+    p=at+len+4;
+  }
+  const raw=new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const n=ct===2?3:4,st=w*n,out=new Uint8Array(st*h),elev=new Float32Array(w*h);
+  for(let y=0,s=0;y<h;y++){
+    const f=raw[s++],o=y*st;
+    for(let x=0;x<st;x++){
+      const a=x>=n?out[o+x-n]:0,b=y?out[o+x-st]:0,c=y&&x>=n?out[o+x-st-n]:0;let v=raw[s++];
+      if(f===1)v+=a;else if(f===2)v+=b;else if(f===3)v+=(a+b)>>1;
+      else if(f===4){const q=a+b-c,pa=Math.abs(q-a),pb=Math.abs(q-b),pc=Math.abs(q-c);v+=pa<=pb&&pa<=pc?a:pb<=pc?b:c}
+      out[o+x]=v;
+    }
+  }
+  for(let i=0,j=0;i<elev.length;i++,j+=n)elev[i]=(out[j]*256+out[j+1]+out[j+2]/256-32768)*FT;
+  return elev;
+}
+async function tile(z,x,y){
+  const n=2**z;
+  for(let t=0;t<3;t++)try{
+    const r=await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${((x%n)+n)%n}/${y}.png`);
+    if(!r.ok)throw new Error("HTTP "+r.status);return await decodePNG(await r.arrayBuffer());
+  }catch{}
+  return null;
+}
+const px=(lon,S)=>(lon+180)/360*S, py=(lat,S)=>(1-Math.asinh(Math.tan(lat*rad))/Math.PI)/2*S;
+const latOf=(y,S)=>Math.atan(Math.sinh(Math.PI*(1-2*y/S)))/rad, lonOf=(x,S)=>x/S*360-180;
+function box(p,m,S){
+  const d=mPerDeg(p.lat),dy=m/d.lat,dx=m/mPerDeg(Math.min(89,Math.abs(p.lat)+dy)).lon;
+  return [px(p.lon-dx,S),py(p.lat+dy,S),px(p.lon+dx,S),py(p.lat-dy,S)].map(Math.floor);
+}
+async function mosaic(circles){
+  const maxLat=Math.max(...circles.map(c=>Math.abs(c.lat))), z=maxLat>75?11:maxLat>58?12:13, S=256*2**z;
+  let b=[1/0,1/0,-1/0,-1/0];
+  for(const c of circles){const q=box(c,c.r*NM+100,S);b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]}
+  const [x0,y0,x1,y1]=b.map(v=>v>>8),nx=x1-x0+1,ny=y1-y0+1;
+  if(nx*ny>400)throw new Error("area too large: check the positions and radii");
+  const W=nx*256,E=new Float32Array(W*ny*256).fill(NaN),jobs=[];let done=0;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)jobs.push([x,y]);
+  const total=jobs.length;
+  await Promise.all(Array.from({length:8},async()=>{
+    for(let j;j=jobs.pop();){
+      const [x,y]=j,t=await tile(z,x,y);
+      if(t)for(let r=0;r<256;r++)E.set(t.subarray(r*256,r*256+256),((y-y0)*256+r)*W+(x-x0)*256);
+      status(`Elevation tiles ${++done} / ${total}`);
+    }
+  }));
+  return {E,W,H:ny*256,ox:x0*256,oy:y0*256,S};
+}
+// USGS 3DEP on the same pixel grid, as uncompressed float TIFFs of up to 1024 px.
+// Without the noData settings the server blends its 3.4e38 no-data value into pixels over water.
+function readTIFF(buf,n,m){
+  const d=new DataView(buf),le=d.getUint16(0)===0x4949,u16=o=>d.getUint16(o,le),u32=o=>d.getUint32(o,le),tag={};
+  const o=u32(4);
+  for(let i=0;i<u16(o);i++){const e=o+2+i*12,t=u16(e+2),c=u32(e+4),sz=t===3?2:4;
+    if(t!==3&&t!==4)continue;
+    const at=c*sz>4?u32(e+8):e+8;tag[u16(e)]=Array.from({length:c},(_,k)=>t===3?u16(at+k*2):u32(at+k*4))}
+  if(tag[256][0]!==n||tag[257][0]!==m||tag[258][0]!==32||tag[259][0]!==1||tag[339][0]!==3)throw new Error("unexpected USGS format");
+  const tw=tag[322]?tag[322][0]:n,th=tag[323]?tag[323][0]:tag[278][0],off=tag[324]||tag[273],across=Math.ceil(n/tw),out=new Float32Array(n*m);
+  off.forEach((b,k)=>{const x0=k%across*tw,y0=Math.floor(k/across)*th;
+    for(let y=y0;y<Math.min(m,y0+th);y++)for(let x=x0;x<Math.min(n,x0+tw);x++)out[y*n+x]=d.getFloat32(b+((y-y0)*tw+x-x0)*4,le)*FT});
+  return out;
+}
+async function usgsGrid(g){
+  const E=new Float32Array(g.W*g.H).fill(NaN),jobs=[],C=1024,half=20037508.342789244,m=2*half/g.S;
+  for(let y=0;y<g.H;y+=C)for(let x=0;x<g.W;x+=C)jobs.push([x,y]);
+  const total=jobs.length;let done=0;
+  await Promise.all(Array.from({length:3},async()=>{
+    for(let j;j=jobs.pop();){
+      const [x,y]=j,w=Math.min(C,g.W-x),h=Math.min(C,g.H-y),l=(g.ox+x)*m-half,t=half-(g.oy+y)*m;
+      const url="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?f=image&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&noData=-999999&noDataInterpretation=esriNoDataMatchAny&bboxSR=3857&imageSR=3857"+
+        `&size=${w},${h}&bbox=${l},${t-h*m},${l+w*m},${t}`;
+      for(let k=0;k<5;k++)try{ // this service is often slow and sometimes answers 502
+        if(k)await new Promise(r=>setTimeout(r,1000*2**(k-1)));
+        const r=await fetch(url,{signal:AbortSignal.timeout(45000)});if(!r.ok)throw new Error("HTTP "+r.status);
+        const v=readTIFF(await r.arrayBuffer(),w,h);
+        for(let q=0;q<h;q++)E.set(v.subarray(q*w,q*w+w),(y+q)*g.W+x);break;
+      }catch{}
+      status(`USGS elevation ${++done} / ${total}`);
+    }
+  }));
+  return E;
+}
+function scan(g,c){
+  const R=c.r*NM,[ax,ay,bx,by]=box(c,R+100,g.S);
+  let best=-1/0,edge=-1/0,bi=0,bj=0,missing=0;
+  for(let y=ay;y<=by;y++){
+    const lat=latOf(y+.5,g.S),my=(lat-c.lat)*mPerDeg((lat+c.lat)/2).lat,mx=mPerDeg((lat+c.lat)/2).lon*360/g.S;
+    for(let x=ax;x<=bx;x++){
+      const dx=(lonOf(x+.5,g.S)-c.lon)/360*g.S*mx;
+      const q=dx*dx+my*my;if(q>(R+mx)**2)continue; // the extra pixel round the edge can make “Verify”, never YES
+      const e=g.E[(y-g.oy)*g.W+x-g.ox];
+      if(!(e>-30000))missing++;
+      else{if(e>edge)edge=e;if(q<=R*R&&e>best){best=e;bi=x;bj=y}}
+    }
+  }
+  if(best===-1/0)return {missing};
+  const at={lat:latOf(bj+.5,g.S),lon:lonOf(bi+.5,g.S)},d=between(c,at);
+  return {missing,edge,elev:best,...at,dist:d.m/NM,brg:d.brg};
+}
+const MARGIN=100;
+function verdict(res,limit){
+  if((res.usgs??res.elev)>limit)return "YES"; // in the US only USGS itself can say YES
+  if(!Number.isFinite(limit)||res.missing||res.elev===undefined)return "INCOMPLETE";
+  return res.edge>limit-MARGIN||res.cross?.edge>limit-MARGIN?"CLOSE":"NO";
+}
+const WORD={YES:"YES",CLOSE:"Verify",NO:"No",INCOMPLETE:"Incomplete"};
+
+/* ---------- one airport ---------- */
+function settings(){
+  const c={afe:num($("afe").value),rr:num($("rr").value),ar:num($("ar").value)};
+  if(!(c.afe>0&&c.rr>0&&c.ar>0))throw new Error("Height and radii must be positive numbers");
+  return c;
+}
+function card(ap,cfg){
+  const el=document.createElement("section");el.className="card";$("out").append(el);
+  const limit=ap.elev+cfg.afe;let grid=null,filled=0;
+  for(const p of ap.pts)p.r=p.kind==="apt"?cfg.ar:cfg.rr;
+  function draw(){
+    const done=!!grid;
+    el.innerHTML=`<div class="head"><div><h2>${esc(ap.code)} <span style="font-weight:400">${esc(ap.name)}</span></h2>
+      <p style="margin:0">Field elevation ${Number.isFinite(ap.elev)?`<b>${+ap.elev.toFixed(1)} ft</b>, floor at <b>${+limit.toFixed(1)} ft MSL</b>`:"missing"} <span class="mute">${esc(ap.elevSrc)}</span></p>
+      <p class="mute" style="margin:0">${esc(ap.source)}</p></div>
+      <div class="row" style="align-items:flex-start"><button data-a="kml" class="primary" ${Number.isFinite(limit)?"":"disabled"}>Download KML</button><button data-a="elev" ${Number.isFinite(limit)?"":"disabled"}>Check elevation</button></div></div>
+    ${ap.checks.length?`<ul class="checks warn">${ap.checks.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:""}
+    <div class="scroll"><table><thead><tr><th>Circle</th><th>Radius</th><th>Latitude</th><th>Longitude</th><th>Position source</th>${done?`<th>Highest (ft MSL)</th>${ap.us?"<th>2nd source</th>":""}<th>AFE</th><th>Where</th><th>Penetrates?</th>`:""}</tr></thead><tbody>
+    ${ap.pts.map(p=>{const r=p.res,h=r&&r.elev!==undefined;return `<tr><td><b>${esc(p.label)}</b></td><td>${p.r} NM</td><td>${p.lat.toFixed(7)}</td><td>${p.lon.toFixed(7)}</td><td class="mute">${esc(p.src)||"not given"}</td>
+      ${done?`<td>${h?fmt(r.elev):"–"}</td>${ap.us?`<td>${r.cross?.elev!==undefined?fmt(r.cross.elev):"–"}</td>`:""}<td>${h?(r.elev>=ap.elev?"+":"")+fmt(r.elev-ap.elev):"–"}</td><td>${h?`${r.dist.toFixed(2)} NM / ${String(Math.round(r.brg)%360).padStart(3,"0")}°T`:"–"}</td><td class="v ${p.v}">${WORD[p.v]}</td>`:""}</tr>`}).join("")}
+    </tbody></table></div>
+    ${done?`${ap.us?"":'<p class="warn" style="margin-top:8px">Outside the US this uses public terrain tiles that can be coarse. Treat it as a screening aid, not a source.</p>'}
+     ${filled>.001?`<p class="err" style="margin-top:8px">USGS had no data for ${filled<.01?"under 1":Math.round(filled*100)}% of the area. Check again to retry.</p>`:""}
+     ${ap.pts.some(p=>p.res.missing)?'<p class="err" style="margin-top:8px">Some elevation data could not be loaded. Check again to retry.</p>':""}
+     ${ap.pts.filter(p=>p.v==="CLOSE"&&p.res.cross?.elev>limit).map(p=>`<p class="err" style="margin-top:8px">${esc(p.label)}: not confirmed by USGS. The second source shows ${fmt(p.res.cross.elev)} ft at ${p.res.cross.lat.toFixed(5)}, ${p.res.cross.lon.toFixed(5)}. Look there in Google Earth.</p>`).join("")}
+     <p class="mute" style="margin-top:8px">“Verify” means terrain within ${MARGIN} ft of the floor, or a second source that disagrees. On the map, red is above the floor and amber is within ${MARGIN} ft of it.</p><canvas width="800" height="800"></canvas><p class="mute" data-hover></p>`:""}`;
+    if(done)map();
+  }
+  async function check(b){
+    b.disabled=true;
+    try{
+      let g=await mosaic(ap.pts),second=null,raw;filled=0;
+      if(ap.us){
+        // Any pixel USGS lacks (a failed request, or past the border) falls back to the tiles.
+        const u=await usgsGrid(g),e=u.slice();second=g;raw={...g,E:u};
+        for(let i=0;i<e.length;i++)if(!(Math.abs(e[i])<21000)){u[i]=NaN;e[i]=g.E[i];filled++}
+        filled/=e.length;g={...g,E:e};
+      }
+      for(const p of ap.pts){p.res=scan(g,p);if(second){p.res.cross=scan(second,p);p.res.usgs=scan(raw,p).elev??-Infinity}p.v=verdict(p.res,limit)}
+      grid=g;status("Done");draw();
+    }catch(e){status(`${ap.code}: ${e.message}`,true);b.disabled=false}
+  }
+  el.addEventListener("click",e=>{const a=e.target.dataset.a;
+    if(a==="kml")save(`${ap.code}_floor_${ap.hand?ap.source.split(". Entered")[0]:"NASR_"+nasr.cycle}.kml`.replace(/[^\w.-]+/g,"_"),kml(ap,limit,cfg),"application/vnd.google-earth.kml+xml");
+    if(a==="elev")check(e.target)});
+  function map(){
+    const cv=el.querySelector("canvas"),ctx=cv.getContext("2d"),N=cv.width,c=ap.pts[0],d=mPerDeg(c.lat);
+    const M=Math.max(...ap.pts.map(p=>between(c,p).m+p.r*NM))*1.04;
+    const at=(X,Y)=>({lon:c.lon+(X/N*2-1)*M/d.lon,lat:c.lat-(Y/N*2-1)*M/d.lat});
+    const elev=q=>{const x=Math.floor(px(q.lon,grid.S))-grid.ox,y=Math.floor(py(q.lat,grid.S))-grid.oy;return x<0||y<0||x>=grid.W||y>=grid.H?NaN:grid.E[y*grid.W+x]};
+    const im=ctx.createImageData(N,N),Z=new Float32Array(N*N),s=2*M/N*FT;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++)Z[y*N+x]=elev(at(x+.5,y+.5));
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const i=y*N+x,e=Z[i],gx=(Z[i+(x<N-1?1:0)]-Z[i-(x?1:0)])/(2*s),gy=(Z[i+(y<N-1?N:0)]-Z[i-(y?N:0)])/(2*s);
+      const k=Math.max(.25,Math.min(1,(.72+(gx+gy)*.45)/Math.sqrt(1+gx*gx+gy*gy)||.72))*255;
+      im.data.set([...(!(e>-30000)?[200,200,215]:e>limit?[k,k*.35,k*.32]:e>limit-MARGIN?[k,k*.75,k*.3]:[k*.93,k*.96,k*.92]),255],i*4);
+    }
+    ctx.putImageData(im,0,0);ctx.font="600 20px Segoe UI,sans-serif";ctx.lineJoin="round";
+    const XY=p=>[((p.lon-c.lon)*d.lon/M+1)*N/2,(1-(p.lat-c.lat)*d.lat/M)*N/2];
+    for(const p of ap.pts){const [x,y]=XY(p);
+      ctx.beginPath();ctx.arc(x,y,p.r*NM/M*N/2,0,7);ctx.lineWidth=3;ctx.strokeStyle=p.kind==="apt"?"#0b2540":"#1464b4";ctx.stroke();
+      if(p.kind==="rwy"){const t=p.label.replace(/^RWY /,"");ctx.lineWidth=4;ctx.strokeStyle="#fff";ctx.strokeText(t,x+7,y-5);ctx.fillStyle="#0b2540";ctx.fillText(t,x+7,y-5)}
+      ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fillStyle="#0b2540";ctx.fill()}
+    cv.onpointermove=e=>{const b=cv.getBoundingClientRect(),q=at((e.clientX-b.left)/b.width*N,(e.clientY-b.top)/b.height*N),v=elev(q);
+      if(v>-30000)el.querySelector("[data-hover]").textContent=`${q.lat.toFixed(5)}, ${q.lon.toFixed(5)}: ${fmt(v)} ft MSL, ${fmt(v-ap.elev)} ft AFE`};
+  }
+  draw();
+}
+
+/* ---------- KML ---------- */
+// Each disk is built from small cells, so it follows the Earth's curve. One flat 5 NM polygon can sag about 22 ft in the middle.
+function kml(ap,limit,cfg){
+  const alt=(limit/FT).toFixed(2);
+  const pt=(c,m,deg)=>{const q=move(c,m,deg);return `${q.lon.toFixed(7)},${q.lat.toFixed(7)},${alt}`};
+  const disk=p=>{
+    const R=p.r*NM,n=Math.max(1,Math.ceil(p.r)),st=5;let g="";
+    for(let k=0;k<n;k++)for(let a=0;a<360;a+=st){
+      const r0=R*k/n,r1=R*(k+1)/n,o=pt(p,r1,a),q=pt(p,r1,a+st),i=pt(p,r0,a),j=pt(p,r0,a+st);
+      g+=`<Polygon><altitudeMode>absolute</altitudeMode><outerBoundaryIs><LinearRing><coordinates>${(k?[i,j,q,o,i]:[i,q,o,i]).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon>`}
+    const ring=[];for(let a=0;a<=360;a+=2)ring.push(pt(p,R,a%360));
+    return `<MultiGeometry>${g}<LineString><altitudeMode>absolute</altitudeMode><coordinates>${ring.join(" ")}</coordinates></LineString></MultiGeometry>`};
+  const folder=p=>`<Folder><name>${esc(p.label)}: ${p.r} NM</name><Placemark><name>${esc(p.label)} floor, ${+limit.toFixed(1)} ft MSL</name><styleUrl>#${p.kind}</styleUrl>${disk(p)}</Placemark>
+<Placemark><name>${esc(ap.code)} ${esc(p.label)}</name><description>${esc(`${p.lat.toFixed(7)}, ${p.lon.toFixed(7)}. Position source: ${p.src||"not given"}`)}</description><styleUrl>#pin</styleUrl><Point><coordinates>${p.lon.toFixed(8)},${p.lat.toFixed(8)},0</coordinates></Point></Placemark></Folder>`;
+  const style=(id,fill,line)=>`<Style id="${id}"><LineStyle><color>${line}</color><width>3</width></LineStyle><PolyStyle><color>${fill}</color><outline>0</outline></PolyStyle></Style>`;
+  const c=ap.pts[0],about=[`Source: ${ap.source}`,`Field elevation: ${+ap.elev.toFixed(1)} ft (${ap.elevSrc||"source not given"})`,`Floor: ${cfg.afe} ft AFE = ${+limit.toFixed(1)} ft MSL`,
+    `Circles: ${cfg.rr} NM from each runway end, ${cfg.ar} NM from the airport reference point`,`Built: ${new Date().toISOString().slice(0,16)}Z`,...ap.checks.map(x=>"CHECK: "+x)].join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(ap.code)} floor, ${fmt(cfg.afe)} ft AFE</name><description>${esc(about)}</description>
+<LookAt><longitude>${c.lon}</longitude><latitude>${c.lat}</latitude><altitude>${alt}</altitude><heading>0</heading><tilt>55</tilt><range>30000</range><altitudeMode>absolute</altitudeMode></LookAt>
+${style("apt","66ffaa33","ffffaa33")}${style("rwy","6600c8ff","ff00c8ff")}<Style id="pin"><IconStyle><scale>0.8</scale></IconStyle></Style>
+${ap.pts.map(folder).join("\n")}
+</Document></kml>`;
+}
+
+/* ---------- page ---------- */
+$("f").addEventListener("submit",e=>{
+  e.preventDefault();$("out").innerHTML="";const errs=[];
+  const codes=[...new Set($("icao").value.toUpperCase().match(/[A-Z0-9]{3,}/g)||[])];
+  try{
+    const cfg=settings();if(!codes.length)errs.push("Enter an airport");
+    for(const c of codes){
+      const n=nasr&&Object.hasOwn(nasr.by,c)?nasr.by[c]:null,h=Object.hasOwn(hand,c)?hand[c]:null;
+      if(h&&!(n&&n.country==="US"))card(fromHand(h),cfg); // NASR wins for US airports only
+      else if(n)card(fromNASR(c,n),cfg);
+      else errs.push(`${c}: not in ${nasr?"NASR":"the saved airports (no NASR file is loaded)"}. Add it by hand below.`);
+    }
+  }catch(x){errs.push(x.message)}
+  status(errs.join(" · "),errs.length);
+});
+for(const i of ["afe","rr","ar"])$(i).addEventListener("change",()=>{if($("out").children.length)$("f").requestSubmit()});
+showHand();showNasr();
+store().then(v=>{if(v&&!nasr){nasr=v;showNasr()}});
+</script></body></html>
